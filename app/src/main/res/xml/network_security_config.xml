@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow cleartext HTTP for private LAN/VPN sync server; WebView always loads https://m.youtube.com -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

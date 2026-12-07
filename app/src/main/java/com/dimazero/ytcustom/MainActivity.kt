@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreenContainer: FrameLayout
     private lateinit var progressBar: ProgressBar
     private lateinit var storage: YtxStorage
+    private lateinit var syncClient: YtxSyncClient
 
     @Volatile
     private var appSettings: AppSettings = AppSettings()
@@ -77,6 +78,15 @@ class MainActivity : AppCompatActivity() {
 
         storage = YtxStorage(applicationContext)
         appSettings = AppSettings.fromJson(storage.get("appSettings"))
+        syncClient = YtxSyncClient(storage) { changed, statusJson ->
+            runOnUiThread {
+                val safeStatus = JSONObject.quote(statusJson)
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('ytx-synced',{detail:{changed:$changed,status:JSON.parse($safeStatus)}}));",
+                    null
+                )
+            }
+        }
 
         buildLayout()
         combinedScript = buildBootstrapScript()
@@ -159,6 +169,7 @@ class MainActivity : AppCompatActivity() {
         val bridge = YtxBridge(
             context = applicationContext,
             storage = storage,
+            syncClient = syncClient,
             onSettingsChanged = { updated ->
                 appSettings = updated
                 runOnUiThread {
@@ -393,6 +404,7 @@ class MainActivity : AppCompatActivity() {
         exitedFromPip = false
         webView.onResume()
         PlaybackService.update(this, false, "", "")
+        syncClient.startPeriodic()
     }
 
     override fun onUserLeaveHint() {
@@ -441,6 +453,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        syncClient.stopPeriodic()
         if (exitedFromPip) {
             PlaybackService.update(applicationContext, false, "", "")
             return
@@ -451,6 +464,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        syncClient.stopPeriodic()
         PlaybackService.update(applicationContext, false, "", "")
         exitFullscreen()
         webView.destroy()

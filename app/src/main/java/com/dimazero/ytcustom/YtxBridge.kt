@@ -38,6 +38,7 @@ data class AppSettings(
 class YtxBridge(
     private val context: Context,
     private val storage: YtxStorage,
+    private val syncClient: YtxSyncClient,
     private val onSettingsChanged: (AppSettings) -> Unit,
     private val onPlaybackChanged: (Boolean, String, String) -> Unit,
     private val onReloadRequested: () -> Unit
@@ -50,12 +51,34 @@ class YtxBridge(
 
     @JavascriptInterface
     fun setItem(key: String, value: String) {
+        val old = storage.get(key)
         storage.set(key, value)
+        syncClient.onLocalWrite(key, old, value)
     }
 
     @JavascriptInterface
     fun removeItem(key: String) {
         storage.remove(key)
+    }
+
+    @JavascriptInterface
+    fun getSyncConfig(): String {
+        return syncClient.getConfigJson()
+    }
+
+    @JavascriptInterface
+    fun setSyncConfig(json: String) {
+        syncClient.setConfigJson(json)
+    }
+
+    @JavascriptInterface
+    fun getSyncStatus(): String {
+        return syncClient.getStatusJson()
+    }
+
+    @JavascriptInterface
+    fun syncNow() {
+        syncClient.triggerManualSync()
     }
 
     @JavascriptInterface

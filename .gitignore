@@ -11,3 +11,6 @@ captures/
 *.aab
 *.keystore
 *.jks
+sync-server/sync-state.json
+sync-server/sync-key.txt
+

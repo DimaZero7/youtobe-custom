@@ -559,7 +559,7 @@
     const key = normHandle(info.handle) || "id:" + (info.id || info.name);
     const next = { ...chPrefs };
     if (mode === "all") delete next[key];
-    else next[key] = { mode, name: info.name, id: info.id };
+    else next[key] = { mode, name: info.name, id: info.id, at: Date.now() };
     chPrefs = next;
     storeSet(CHPREF_KEY, next);
     schedule();
@@ -2067,6 +2067,44 @@
           row("Пропускать просмотренные Shorts", "Автоматически перелистывать ролики из истории", "skipWatched"),
           h(
             "div",
+            { className: "ytx-sync-box" },
+            h(
+              "div",
+              { className: "ytx-sync-title" },
+              h("span", { textContent: "Синхронизация с ПК (Wi-Fi / VPN)" }),
+              h(
+                "span",
+                { className: "ytx-sync-status" },
+                h("i", { className: "ytx-sync-dot" }),
+                h("span", { className: "ytx-sync-text", textContent: "Поиск…" })
+              )
+            ),
+            h(
+              "div",
+              { className: "ytx-sync-inputs" },
+              h("input", {
+                type: "text",
+                className: "ytx-sync-hosts",
+                placeholder: "IP ПК (авто / 192.168.1.82)",
+                autocomplete: "off",
+              }),
+              h("input", {
+                type: "text",
+                className: "ytx-sync-pin",
+                placeholder: "PIN-код",
+                inputmode: "numeric",
+                autocomplete: "off",
+              })
+            ),
+            h("button", {
+              type: "button",
+              className: "ytx-sync-go",
+              dataset: { act: "lanSync" },
+              textContent: "Найти ПК и синхронизировать",
+            })
+          ),
+          h(
+            "div",
             { className: "ytx-sheet-actions" },
             h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "sync" }, textContent: "Обновить историю" }),
             h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "syncSubs" }, textContent: "Обновить подписки" }),
@@ -2084,6 +2122,18 @@
         const actBtn = e.target.closest("button[data-act]");
         if (!actBtn) return;
         const act = actBtn.dataset.act;
+        if (act === "lanSync") {
+          const hostsVal = (modal.querySelector(".ytx-sync-hosts")?.value || "").trim();
+          const pinVal = (modal.querySelector(".ytx-sync-pin")?.value || "").trim();
+          try {
+            window.YtxBridge?.setSyncConfig?.(JSON.stringify({ hosts: hostsVal, pin: pinVal, enabled: true }));
+            window.YtxBridge?.syncNow?.();
+            toast("Ищу ПК и синхронизирую…");
+          } catch {
+            toast("Ошибка запуска синхронизации");
+          }
+          return;
+        }
         if (act === "sync") {
           modal.classList.remove("ytx-open");
           toast("Обновляю историю просмотров…");
@@ -2151,8 +2201,56 @@
     modal.querySelector('[data-cfg="skipWatched"]').checked = !!skipEnabled;
     modal.querySelector(".ytx-sheet-stats").textContent =
       `История Google: ${Object.keys(watched).length} · Подписок: ${(subsCh.ids || []).length} · Отложено: ${Object.keys(later).length} · Скрыто: ${Object.keys(nope).length}`;
+    refreshSyncModalUI(modal);
     modal.classList.add("ytx-open");
   }
+
+  function refreshSyncModalUI(modal) {
+    if (!modal) return;
+    try {
+      const cfg = JSON.parse(window.YtxBridge?.getSyncConfig?.() || "{}");
+      const st = JSON.parse(window.YtxBridge?.getSyncStatus?.() || "{}");
+      const hostsInp = modal.querySelector(".ytx-sync-hosts");
+      const pinInp = modal.querySelector(".ytx-sync-pin");
+      if (hostsInp && document.activeElement !== hostsInp) hostsInp.value = cfg.hosts || "";
+      if (pinInp && document.activeElement !== pinInp) pinInp.value = cfg.pin || "";
+      const dot = modal.querySelector(".ytx-sync-dot");
+      const txt = modal.querySelector(".ytx-sync-text");
+      if (dot) dot.classList.toggle("ytx-ok", !!st.connected);
+      if (txt) {
+        if (st.connected) {
+          txt.textContent = `ОК (${st.host || "LAN"})`;
+        } else if (st.error) {
+          txt.textContent = st.error;
+        } else {
+          txt.textContent = "Ожидание…";
+        }
+      }
+    } catch {}
+  }
+
+  // Reload lists immediately when Android YtxSyncClient merges new data from PC
+  window.addEventListener("ytx-synced", (e) => {
+    const detail = e.detail || {};
+    if (detail.changed) {
+      later = storeGet(LATER_KEY, {});
+      nope = storeGet(NOPE_KEY, {});
+      chPrefs = storeGet(CHPREF_KEY, {});
+      skipEnabled = !!storeGet(SKIP_KEY, false);
+      schedule();
+    }
+    const modal = document.getElementById(SETTINGS_MODAL_ID);
+    if (modal && modal.classList.contains("ytx-open")) {
+      refreshSyncModalUI(modal);
+      modal.querySelector(".ytx-sheet-stats").textContent =
+        `История Google: ${Object.keys(watched).length} · Подписок: ${(subsCh.ids || []).length} · Отложено: ${Object.keys(later).length} · Скрыто: ${Object.keys(nope).length}`;
+      if (detail.status?.connected) {
+        toast(detail.changed ? "Синхронизировано с ПК" : "Списки с ПК уже актуальны");
+      } else if (detail.status?.error) {
+        toast(detail.status.error);
+      }
+    }
+  });
 
   function ensureSettingsButton() {
     const rightBox = document.querySelector(
