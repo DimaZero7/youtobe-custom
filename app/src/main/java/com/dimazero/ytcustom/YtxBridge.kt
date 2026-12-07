@@ -90,17 +90,26 @@ class YtxBridge(
     }
 
     @JavascriptInterface
-    fun copyToClipboard(text: String) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("YouTube Custom Backup", text))
+    fun copyToClipboard(text: String): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("YouTube Custom Backup", text))
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @JavascriptInterface
     fun readClipboard(): String {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = cm.primaryClip ?: return ""
-        if (clip.itemCount <= 0) return ""
-        return clip.getItemAt(0).coerceToText(context)?.toString() ?: ""
+        return try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip ?: return ""
+            if (clip.itemCount <= 0) return ""
+            clip.getItemAt(0).coerceToText(context)?.toString() ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     @JavascriptInterface

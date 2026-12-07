@@ -216,6 +216,8 @@ class MainActivity : AppCompatActivity() {
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
+                // Never hijack main WebView or open external browser for sub-frame/iframe requests
+                if (request?.isForMainFrame == false) return false
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
                 if (scheme != "http" && scheme != "https") {
@@ -322,11 +324,16 @@ class MainActivity : AppCompatActivity() {
                     exitFullscreen()
                     return
                 }
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                    return
+                webView.evaluateJavascript(
+                    "(function(){var m=document.getElementById('ytx-settings-modal');if(m&&m.classList.contains('ytx-open')){m.classList.remove('ytx-open');return '1';}return '0';})()"
+                ) { res ->
+                    if (res == "\"1\"") return@evaluateJavascript
+                    if (webView.canGoBack()) {
+                        webView.goBack()
+                    } else {
+                        moveTaskToBack(true)
+                    }
                 }
-                moveTaskToBack(true)
             }
         })
     }
@@ -377,10 +384,13 @@ class MainActivity : AppCompatActivity() {
 
     @Volatile
     private var isInBackground: Boolean = false
+    @Volatile
+    private var exitedFromPip: Boolean = false
 
     override fun onResume() {
         super.onResume()
         isInBackground = false
+        exitedFromPip = false
         webView.onResume()
         PlaybackService.update(this, false, "", "")
     }
@@ -404,9 +414,16 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
+            exitedFromPip = false
             webView.evaluateJavascript("document.documentElement.classList.add('ytx-pip');", null)
         } else {
             webView.evaluateJavascript("document.documentElement.classList.remove('ytx-pip');", null)
+            // If lifecycle is not resumed (user closed PiP with X), pause playback instead of forcing bg audio.
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                exitedFromPip = true
+                webView.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause();});", null)
+                PlaybackService.update(applicationContext, false, "", "")
+            }
         }
     }
 
@@ -415,7 +432,7 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().flush()
         isInBackground = true
         if (isInPictureInPictureMode) return
-        if (appSettings.bgPlay && isMediaPlaying) {
+        if (appSettings.bgPlay && isMediaPlaying && !exitedFromPip) {
             PlaybackService.update(applicationContext, true, mediaTitle, mediaAuthor)
         } else {
             webView.onPause()
@@ -424,6 +441,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (exitedFromPip) {
+            PlaybackService.update(applicationContext, false, "", "")
+            return
+        }
         if (appSettings.bgPlay && isMediaPlaying) {
             PlaybackService.update(applicationContext, true, mediaTitle, mediaAuthor)
         }

@@ -150,14 +150,15 @@
   document.addEventListener("pause", reportPlaybackState, true);
   document.addEventListener("ended", reportPlaybackState, true);
 
-  // --- 6. In-app navigation helper ---
+  // --- 6. In-app SPA navigation helper (m.youtube.com + desktop fallback) ---
   window.ytxNavigate = function (url) {
     if (!url) return;
-    // Try desktop ytd-app event if present
+    const shortMatch = url.match(/^\/shorts\/([\w-]{11})/);
+    const watchMatch = url.match(/^\/watch\?v=([\w-]{11})/);
+
+    // 1) Try desktop ytd-app if present
     const ytdApp = document.querySelector("ytd-app");
     if (ytdApp) {
-      const shortMatch = url.match(/^\/shorts\/([\w-]{11})/);
-      const watchMatch = url.match(/^\/watch\?v=([\w-]{11})/);
       if (shortMatch) {
         ytdApp.dispatchEvent(
           new CustomEvent("yt-navigate", {
@@ -189,6 +190,46 @@
         return;
       }
     }
+
+    // 2) Try m.youtube.com SPA navigation via ytm-app internal event or link dispatch
+    const ytmApp = document.querySelector("ytm-app");
+    if (ytmApp) {
+      let endpoint = null;
+      if (shortMatch) {
+        endpoint = {
+          commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_SHORTS", rootVe: 37414 } },
+          reelWatchEndpoint: { videoId: shortMatch[1] },
+        };
+      } else if (watchMatch) {
+        endpoint = {
+          commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_WATCH", rootVe: 3832 } },
+          watchEndpoint: { videoId: watchMatch[1] },
+        };
+      } else if (url === "/feed/subscriptions/shorts") {
+        endpoint = {
+          commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_BROWSE", rootVe: 3832 } },
+          browseEndpoint: { browseId: "FEsubscriptions", canonicalBaseUrl: url },
+        };
+      }
+      if (endpoint) {
+        const before = location.href;
+        try {
+          ytmApp.dispatchEvent(
+            new CustomEvent("yt-navigate", {
+              bubbles: true,
+              composed: true,
+              detail: { endpoint },
+            })
+          );
+        } catch {}
+        // Verify SPA took it within 180ms; otherwise fallback cleanly to location.assign
+        setTimeout(() => {
+          if (location.href === before) location.assign(url);
+        }, 180);
+        return;
+      }
+    }
+
     location.assign(url);
   };
 })();

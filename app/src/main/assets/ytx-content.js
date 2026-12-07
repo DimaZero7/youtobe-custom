@@ -1,5 +1,5 @@
 // YouTube Custom for Android WebView (m.youtube.com)
-// Full mobile port of yt-hide-most-relevant + native bridge storage, ad-skip, settings sheet.
+// 100% Trusted-Types safe + MWEB InnerTube/FEchannels + all Critic P0 & P1 fixes.
 (() => {
   if (window.__ytxContentLoaded) return;
   window.__ytxContentLoaded = true;
@@ -10,8 +10,56 @@
   const SHORTS_MARK = "data-yt-subs-shorts";
   const SHORTS_URL = "/feed/subscriptions/shorts";
 
+  // ---------- Pure DOM helpers (TrustedHTML-safe) ----------
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  function makeSvg(pathD) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", pathD);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v == null || v === false) continue;
+        if (k === "className") el.className = v;
+        else if (k === "dataset") Object.assign(el.dataset, v);
+        else if (k === "textContent") el.textContent = String(v);
+        else el.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const ch of children.flat()) {
+      if (ch == null || ch === false) continue;
+      el.appendChild(
+        typeof ch === "string" || typeof ch === "number" ? document.createTextNode(String(ch)) : ch
+      );
+    }
+    return el;
+  }
+
+  const PATH_LATER =
+    "M14.97 16.95 10 13.87V7h2v5.76l4.03 2.49-1.06 1.7zM12 3c-4.96 0-9 4.04-9 9s4.04 9 9 9 9-4.04 9-9-4.04-9-9-9m0-1c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z";
+  const PATH_DONE = "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
+  const PATH_NOPE =
+    "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 1c2.2 0 4.2.8 5.76 2.12L5.12 17.76A8.96 8.96 0 0 1 3 12c0-4.96 4.04-9 9-9zm0 18c-2.2 0-4.2-.8-5.76-2.12L18.88 6.24A8.96 8.96 0 0 1 21 12c0 4.96-4.04 9-9 9z";
+  const PATH_SLIDERS =
+    "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z";
+
+  // Decode hex-escaped MWEB HTML only when needed (\x22, \x7b, \/)
+  function decodeMweb(text) {
+    if (!text) return "";
+    if (!text.includes("\\x") && !text.includes("\\/")) return text;
+    return text
+      .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/\\\//g, "/");
+  }
+
   // ---------- Storage wrapper over Android YtxBridge ----------
-  const storageListeners = [];
   function storeGet(key, fallback) {
     try {
       let raw = "";
@@ -34,11 +82,6 @@
         localStorage.setItem("ytx_" + key, serialized);
       }
     } catch {}
-    for (const fn of storageListeners) {
-      try {
-        fn(key, val);
-      } catch {}
-    }
   }
 
   // ---------- Helpers ----------
@@ -52,36 +95,56 @@
   const linkVideoId = (href) =>
     shortsId(href) || (href || "").match(/\/watch\?(?:[^#]*&)?v=([\w-]{11})/)?.[1] || null;
 
-  const esc = (s) =>
-    String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-
-  const normHandle = (h) => {
+  const normHandle = (hStr) => {
     try {
-      return decodeURIComponent(h || "").toLowerCase().replace(/\/+$/, "");
+      return decodeURIComponent(hStr || "").toLowerCase().replace(/\/+$/, "");
     } catch {
-      return (h || "").toLowerCase();
+      return (hStr || "").toLowerCase();
     }
   };
-  const handleOf = (href) => (href || "").split("?")[0].match(/^\/@[^/]+/)?.[0] || "";
+  const handleOf = (href) => {
+    try {
+      const p = new URL(href || "", location.origin).pathname;
+      return p.match(/^\/@[^/]+/)?.[0] || "";
+    } catch {
+      return (href || "").split("?")[0].match(/^\/@[^/]+/)?.[0] || "";
+    }
+  };
   const removeEl = (id) => document.getElementById(id)?.remove();
+
+  // Active visible ytm-browse / ytd-browse (never picks hidden cached SPA tabs!)
+  function getActiveBrowse() {
+    const all = [...document.querySelectorAll("ytm-browse:not([hidden]), ytd-browse:not([hidden])")];
+    return all.find((b) => b.offsetParent !== null) || all[all.length - 1] || null;
+  }
+
+  function findVideoCards(root) {
+    const out = [];
+    for (const el of root.querySelectorAll(
+      "ytm-rich-item-renderer, ytd-rich-item-renderer, ytm-video-with-context-renderer"
+    )) {
+      if (
+        el.tagName === "YTM-VIDEO-WITH-CONTEXT-RENDERER" &&
+        el.closest("ytm-rich-item-renderer, ytd-rich-item-renderer")
+      ) {
+        continue;
+      }
+      out.push(el);
+    }
+    return out;
+  }
 
   // ---------- Toast ----------
   function toast(text, action) {
     let el = document.getElementById("ytx-toast");
     if (!el) {
-      el = document.createElement("div");
-      el.id = "ytx-toast";
+      el = h("div", { id: "ytx-toast" });
       (document.body || document.documentElement).appendChild(el);
     }
-    el.textContent = "";
-    const msg = document.createElement("span");
-    msg.textContent = text;
-    el.appendChild(msg);
+    el.replaceChildren(h("span", { textContent: text }));
     const hide = () => el.classList.remove("ytx-show");
     if (action) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = action.label;
+      const b = h("button", { type: "button", textContent: action.label });
       b.addEventListener("click", () => {
         hide();
         action.run();
@@ -94,7 +157,7 @@
     el._t = setTimeout(hide, action ? 5500 : 2800);
   }
 
-  // ---------- InnerTube API (MWEB / WEB aware) ----------
+  // ---------- InnerTube API ----------
   function readYtcfg(name) {
     try {
       const v = window.ytcfg?.get?.(name);
@@ -130,7 +193,7 @@
 
   async function browse(body, path = "/youtubei/v1/browse", clientNameOverride = null) {
     const auth = await sapisidHash();
-    if (!auth) throw new Error("нет входа в аккаунт");
+    if (!auth) throw new Error("NO_AUTH");
     const defaultClient = location.hostname.startsWith("m.") ? "MWEB" : "WEB";
     const clientName = clientNameOverride || readYtcfg("INNERTUBE_CLIENT_NAME") || defaultClient;
     const clientVersion =
@@ -164,16 +227,16 @@
     return res.text();
   }
 
-  function parseShortsIds(text) {
+  function parseShortsIds(rawText) {
+    const text = decodeMweb(rawText);
     const out = [];
     const seen = new Set();
-    for (const m of text.matchAll(/\\?\/shorts\\?\/([\w-]{11})/g)) {
+    for (const m of text.matchAll(/\/shorts\/([\w-]{11})/g)) {
       if (!seen.has(m[1])) {
         seen.add(m[1]);
         out.push(m[1]);
       }
     }
-    // Mobile JSON also uses reelWatchEndpoint.videoId
     for (const m of text.matchAll(/"reelWatchEndpoint":\{"videoId":"([\w-]{11})"/g)) {
       if (!seen.has(m[1])) {
         seen.add(m[1]);
@@ -183,7 +246,8 @@
     return out;
   }
 
-  function parseToken(text) {
+  function parseToken(rawText) {
+    const text = decodeMweb(rawText);
     const all = [...text.matchAll(/"continuationCommand":\{"token":"([^"]+)"/g)];
     if (all.length) return all[all.length - 1][1];
     const next = [...text.matchAll(/"nextContinuationData":\{"continuation":"([^"]+)"/g)];
@@ -202,7 +266,7 @@
   let syncedAt = historySaved.syncedAt || 0;
   let syncing = false;
 
-  async function syncHistory(force = false) {
+  async function syncHistory(force = false, showToast = false) {
     if (syncing) return;
     if (!force && Date.now() - syncedAt < HISTORY_REFRESH_MS) return;
     syncing = true;
@@ -227,9 +291,13 @@
       watched = { ...watched, ...found };
       syncedAt = Date.now();
       storeSet(HISTORY_KEY, { ids: watched, syncedAt });
-      if (force) toast(`История обновлена (${Object.keys(watched).length} роликов)`);
+      if (showToast) toast(`История синхронизирована (${Object.keys(watched).length} роликов)`);
     } catch (e) {
-      syncedAt = Date.now();
+      // Do NOT lock out retries for 3 min if simply not logged in yet
+      if (e?.message !== "NO_AUTH") {
+        syncedAt = Date.now() - HISTORY_REFRESH_MS + 30000;
+      }
+      if (showToast) toast("Не удалось обновить историю (проверь вход в аккаунт)");
     } finally {
       syncing = false;
       schedule();
@@ -238,9 +306,9 @@
 
   const NOT_CARDS =
     "ytm-pivot-bar-renderer, ytd-guide-renderer, ytd-mini-guide-renderer, #movie_player, " +
-    "#player-container-id, .player-container, #video-preview, ytm-macro-markers-list-renderer, " +
-    "ytd-macro-markers-list-renderer, ytm-engagement-panel-section-list-renderer, " +
-    "ytd-engagement-panel-section-list-renderer";
+    "#player-container-id, .player-container, #video-preview, ytm-inline-player-renderer, " +
+    "ytm-macro-markers-list-renderer, ytd-macro-markers-list-renderer, " +
+    "ytm-engagement-panel-section-list-renderer, ytd-engagement-panel-section-list-renderer";
 
   function markWatched(link) {
     const cs = getComputedStyle(link);
@@ -254,14 +322,14 @@
         }
       }
     }
-    link.style.setProperty("--ytx-watched-radius", radius || "10px");
+    link.style.setProperty("--ytx-watched-radius", radius || "0px");
     const fix = (cs.position === "static" ? "p" : "") + (cs.display === "inline" ? "d" : "");
     link.setAttribute(WATCHED_MARK, fix);
   }
 
   function markWatchedCards() {
     const links = document.querySelectorAll('a[href*="/shorts/"], a[href*="/watch?"]');
-    if (links.length) syncHistory();
+    if (links.length) syncHistory(false, false);
     const current = location.pathname === "/watch" ? new URLSearchParams(location.search).get("v") : null;
     for (const link of links) {
       const id = linkVideoId(link.getAttribute("href"));
@@ -286,16 +354,6 @@
   let later = storeGet(LATER_KEY, {});
   let nope = storeGet(NOPE_KEY, {});
 
-  const ICON_LATER =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.97 16.95 10 13.87V7h2v5.76l4.03 2.49-1.06 1.7zM12 3c-4.96 0-9 4.04-9 9s4.04 9 9 9 9-4.04 9-9-4.04-9-9-9m0-1c5.52 0 10 4.48 10 10s-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/></svg>';
-  const ICON_DONE =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
-  const ICON_NOPE =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 1c2.2 0 4.2.8 5.76 2.12L5.12 17.76A8.96 8.96 0 0 1 3 12c0-4.96 4.04-9 9-9zm0 18c-2.2 0-4.2-.8-5.76-2.12L18.88 6.24A8.96 8.96 0 0 1 21 12c0 4.96-4.04 9-9 9z"/></svg>';
-
-  const VIDEO_CARD_SEL =
-    "ytm-rich-item-renderer, ytm-video-with-context-renderer, ytd-rich-item-renderer";
-
   function itemVideoId(item) {
     const a = item.querySelector('a[href*="/watch?v="]');
     if (!a) return null;
@@ -314,10 +372,16 @@
     const out = [];
     const seen = new Set();
     for (const s of nodes) {
-      const t = (s.textContent || "").trim();
-      if (t && t !== "•" && t !== "·" && !seen.has(t)) {
-        seen.add(t);
-        out.push(t);
+      if (s.children.length > 0) continue;
+      const raw = (s.textContent || "").trim();
+      if (!raw) continue;
+      // Split MWEB combined bylines like "Channel Name • 96 просмотров • 33 минуты назад"
+      for (const part of raw.split(/\s*[•·]\s*/)) {
+        const t = part.trim();
+        if (t && !seen.has(t)) {
+          seen.add(t);
+          out.push(t);
+        }
       }
     }
     return out;
@@ -332,13 +396,24 @@
   }
 
   function decorateLater(item, id) {
-    let row = item.querySelector(":scope > .ytx-actions, .ytx-actions");
+    const existing = [...item.querySelectorAll(".ytx-actions")];
+    let row = existing.find((r) => r.parentElement === item) || null;
+    for (const r of existing) {
+      if (r !== row) r.remove();
+    }
     if (!row) {
-      row = document.createElement("div");
-      row.className = "ytx-actions";
-      row.innerHTML =
-        '<button type="button" class="ytx-act ytx-later-btn"></button>' +
-        `<button type="button" class="ytx-act ytx-nope-btn">${ICON_NOPE}<span>Не хочу смотреть</span></button>`;
+      const laterBtn = h("button", { type: "button", className: "ytx-act ytx-later-btn" });
+      const nopeBtn = h(
+        "button",
+        { type: "button", className: "ytx-act ytx-nope-btn" },
+        makeSvg(PATH_NOPE),
+        h("span", { textContent: "Не хочу смотреть" })
+      );
+      row = h("div", { className: "ytx-actions" }, laterBtn, nopeBtn);
+      // Prevent parent YouTube card touch ripple/click highlight
+      const stopTouch = (e) => e.stopPropagation();
+      row.addEventListener("touchstart", stopTouch, { passive: true });
+      row.addEventListener("touchend", stopTouch, { passive: true });
       item.appendChild(row);
     }
     const nopeBtn = row.querySelector(".ytx-nope-btn");
@@ -350,17 +425,21 @@
     const state = on ? "on" : "off";
     if (btn.dataset.state !== state) {
       btn.dataset.state = state;
-      btn.innerHTML = on ? `${ICON_DONE}<span>Отложено</span>` : `${ICON_LATER}<span>Позже</span>`;
+      btn.replaceChildren(
+        makeSvg(on ? PATH_DONE : PATH_LATER),
+        h("span", { textContent: on ? "Отложено" : "Позже" })
+      );
       btn.setAttribute("aria-pressed", String(on));
     }
   }
 
   function toggleLater(btn) {
     const id = btn.dataset.id;
-    const item = btn.closest(VIDEO_CARD_SEL);
+    const item = btn.closest("ytm-rich-item-renderer, ytd-rich-item-renderer, ytm-video-with-context-renderer");
     if (!id) return;
+    const prevEntry = later[id];
     const next = { ...later };
-    if (next[id]) {
+    if (prevEntry) {
       delete next[id];
     } else {
       const meta = item ? extractItemMetaLines(item) : [];
@@ -385,15 +464,25 @@
           schedule();
         },
       });
+    } else if (prevEntry && (feedFilters.onlyLater || homeView.onlyLater)) {
+      toast("Убрано из «Отложенных»", {
+        label: "Отменить",
+        run: () => {
+          later = { ...later, [id]: prevEntry };
+          storeSet(LATER_KEY, later);
+          schedule();
+        },
+      });
     }
   }
 
   function hideVideo(btn) {
     const id = btn.dataset.id;
     if (!id || nope[id]) return;
-    const item = btn.closest(VIDEO_CARD_SEL);
+    const item = btn.closest("ytm-rich-item-renderer, ytd-rich-item-renderer, ytm-video-with-context-renderer");
     const wasLater = later[id];
-    const next = { ...nope, [id]: { title: item ? extractItemTitle(item) : "", at: Date.now() } };
+    const title = item ? extractItemTitle(item) : wasLater?.title || "";
+    const next = { ...nope, [id]: { title, at: Date.now() } };
     const ids = Object.keys(next);
     if (ids.length > NOPE_MAX) {
       ids.sort((a, b) => next[a].at - next[b].at);
@@ -441,8 +530,8 @@
   let chPrefs = storeGet(CHPREF_KEY, {});
 
   function chPref({ handle, id, name }) {
-    const h = handle && normHandle(handle);
-    if (h && chPrefs[h]) return chPrefs[h].mode;
+    const hh = handle && normHandle(handle);
+    if (hh && chPrefs[hh]) return chPrefs[hh].mode;
     const n = (name || "").trim().toLowerCase();
     for (const p of Object.values(chPrefs)) {
       if ((id && p.id === id) || (n && p.name && p.name.toLowerCase() === n)) return p.mode;
@@ -454,10 +543,12 @@
   function itemChannel(item) {
     let handle = "",
       id = "";
-    for (const a of item.querySelectorAll('a[href^="/@"], a[href^="/channel/"]')) {
-      const href = a.getAttribute("href");
-      handle = handle || handleOf(href);
-      id = id || href.match(/^\/channel\/(UC[\w-]{22})/)?.[1] || "";
+    for (const a of item.querySelectorAll('a[href*="/@"], a[href*="/channel/"]')) {
+      try {
+        const p = new URL(a.getAttribute("href"), location.origin).pathname;
+        handle = handle || (p.match(/^\/@[^/]+/)?.[0] || "");
+        id = id || (p.match(/^\/channel\/(UC[\w-]{22})/)?.[1] || "");
+      } catch {}
     }
     const meta = extractItemMetaLines(item);
     const name = meta[0] || "";
@@ -475,13 +566,14 @@
   }
 
   function chPrefControl(info) {
-    const el = document.createElement("div");
-    el.className = "ytx-chpref";
-    el.innerHTML =
-      '<span class="ytx-chpref-label">В подписках:</span>' +
-      '<button type="button" data-m="all">Всё</button>' +
-      '<button type="button" data-m="videos">Видео</button>' +
-      '<button type="button" data-m="shorts">Shorts</button>';
+    const el = h(
+      "div",
+      { className: "ytx-chpref" },
+      h("span", { className: "ytx-chpref-label", textContent: "В подписках:" }),
+      h("button", { type: "button", dataset: { m: "all" }, textContent: "Всё" }),
+      h("button", { type: "button", dataset: { m: "videos" }, textContent: "Видео" }),
+      h("button", { type: "button", dataset: { m: "shorts" }, textContent: "Shorts" })
+    );
     el._info = info;
     el.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-m]");
@@ -508,14 +600,17 @@
     const handle = handleOf(path);
     const cid = path.match(/^\/channel\/(UC[\w-]{22})/)?.[1] || "";
     if (handle || cid) {
-      const header = document.querySelector(
+      const browseEl = getActiveBrowse() || document;
+      const header = browseEl.querySelector(
         "ytm-page-header-renderer, yt-page-header-view-model, ytm-c4-tabbed-header-renderer, #channel-header"
       );
       if (header) {
-        let ctl = header.querySelector(".ytx-chpref");
+        let wrap = header.querySelector(".ytx-chpref-wrap");
+        let ctl = wrap?.querySelector(".ytx-chpref");
         if (!ctl) {
           ctl = chPrefControl({});
-          header.appendChild(ctl);
+          wrap = h("div", { className: "ytx-chpref-wrap" }, ctl);
+          header.appendChild(wrap);
         }
         const name = (
           header.querySelector("h1, .page-header-view-model-wiz__page-header-title, #text")?.textContent || ""
@@ -524,12 +619,13 @@
       }
     }
     if (isChannelsPage()) {
-      for (const row of document.querySelectorAll(
-        "ytm-channel-renderer, ytm-compact-channel-renderer, ytd-channel-renderer"
+      const browseEl = getActiveBrowse() || document;
+      for (const row of browseEl.querySelectorAll(
+        "ytm-channel-list-item-renderer, ytm-channel-renderer, ytm-compact-channel-renderer, ytd-channel-renderer"
       )) {
-        const href = row.querySelector('a[href^="/@"], a[href^="/channel/"]')?.getAttribute("href") || "";
+        const href = row.querySelector('a[href*="/@"], a[href*="/channel/"]')?.getAttribute("href") || "";
         const name = (
-          row.querySelector("h4, h3, .compact-media-item-headline, #channel-title #text")?.textContent || ""
+          row.querySelector("h4, h3, .compact-media-item-headline, .channel-list-item-title, #channel-title #text")?.textContent || ""
         )
           .trim()
           .split("\n")[0]
@@ -537,20 +633,23 @@
         if (!href && !name) continue;
         const info = {
           handle: handleOf(href),
-          id: href.match(/^\/channel\/(UC[\w-]{22})/)?.[1] || "",
+          id: href.match(/\/channel\/(UC[\w-]{22})/)?.[1] || "",
           name,
         };
-        let ctl = row.querySelector(".ytx-chpref");
+        // Mount as sibling block right AFTER row so we never squish horizontal flex title
+        let wrap = row.nextElementSibling?.classList?.contains("ytx-chpref-wrap") ? row.nextElementSibling : null;
+        let ctl = wrap?.querySelector(".ytx-chpref");
         if (!ctl) {
           ctl = chPrefControl(info);
-          row.appendChild(ctl);
+          wrap = h("div", { className: "ytx-chpref-wrap" }, ctl);
+          row.after(wrap);
         }
         syncChPrefControl(ctl, info);
       }
     }
   }
 
-  // ---------- 4. Subscribed Channels & Shorts Caches ----------
+  // ---------- 4. Subscribed Channels & Shorts Caches (via FEchannels JSON API + full scan) ----------
   const SUBS_CH_KEY = "subsChannels";
   const SUBS_CH_TTL = 6 * 3600e3;
   let subsCh = storeGet(SUBS_CH_KEY, { ids: [], handles: [], names: [], at: 0 });
@@ -565,40 +664,56 @@
   }
   setSubsCh(subsCh);
 
-  function parseChannels(text, acc) {
+  function parseChannels(rawText, acc) {
+    const text = decodeMweb(rawText);
     const markers = [
+      '"channelListItemRenderer":{',
       '"channelRenderer":{',
       '"compactChannelRenderer":{',
       '"gridChannelRenderer":{',
-      '"channelListItemRenderer":{',
     ];
     for (const marker of markers) {
-      for (const chunk of text.split(marker).slice(1)) {
-        const s = chunk.slice(0, 4000);
-        const id = s.match(/"channelId":"(UC[\w-]{22})"/)?.[1];
+      const parts = text.split(marker);
+      for (let i = 1; i < parts.length; i++) {
+        // Scan up to 16KB per channel object so subscribeButton never truncates channelId/handle
+        const s = parts[i].slice(0, 16000);
+        const id = s.match(/"channelId":"(UC[\w-]{22})"/)?.[1] || s.match(/"browseId":"(UC[\w-]{22})"/)?.[1];
         const handle = s.match(/"canonicalBaseUrl":"(\/[^"]+)"/)?.[1];
         const name =
           s.match(/"title":\{"simpleText":"((?:[^"\\]|\\.)+)"/)?.[1] ||
           s.match(/"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)+)"/)?.[1];
         if (id) acc.ids.add(id);
         if (handle) acc.handles.add(handle);
-        if (name) acc.names.add(name.replace(/\\"/g, '"'));
+        if (name) {
+          try {
+            acc.names.add(JSON.parse(`"${name}"`));
+          } catch {
+            acc.names.add(name.replace(/\\"/g, '"'));
+          }
+        }
       }
     }
   }
 
   let subsChLoading = false;
-  async function refreshSubsChannels() {
-    if (subsChLoading || Date.now() - (subsCh.at || 0) < SUBS_CH_TTL) return;
+  async function refreshSubsChannels(force = false, showToast = false) {
+    if (subsChLoading) return;
+    if (!force && (subsCh.ids || []).length > 0 && Date.now() - (subsCh.at || 0) < SUBS_CH_TTL) return;
     subsChLoading = true;
     try {
       const acc = { ids: new Set(), handles: new Set(), names: new Set() };
-      let text = await fetch("/feed/channels", { credentials: "include" }).then((r) => r.text());
+      // Prefer clean InnerTube FEchannels JSON API (no HTML shell / hex issues)
+      let text = "";
+      try {
+        text = await browse({ browseId: "FEchannels" });
+      } catch {
+        text = await fetch("/feed/channels", { credentials: "include" }).then((r) => r.text());
+      }
       parseChannels(text, acc);
-      for (let page = 0; page < 10; page++) {
+      for (let page = 0; page < 12; page++) {
         const token = parseToken(text);
         if (!token) break;
-        await new Promise((r) => setTimeout(r, 900));
+        await new Promise((r) => setTimeout(r, 700));
         text = await browse({ continuation: token });
         const before = acc.ids.size;
         parseChannels(text, acc);
@@ -613,19 +728,26 @@
         };
         setSubsCh(v);
         storeSet(SUBS_CH_KEY, v);
+        if (showToast) toast(`Подписки обновлены (${v.ids.length} каналов)`);
+      } else if (showToast) {
+        toast("Подписки не найдены (проверь вход в аккаунт)");
       }
-    } catch {} finally {
+    } catch {
+      if (showToast) toast("Ошибка загрузки подписок");
+    } finally {
       subsChLoading = false;
       schedule();
     }
   }
 
   function isSubscribedItem(item) {
-    for (const a of item.querySelectorAll('a[href^="/@"], a[href^="/channel/"]')) {
-      const href = a.getAttribute("href").split("?")[0];
-      const cid = href.match(/^\/channel\/(UC[\w-]{22})/)?.[1];
-      if (cid && subsChSet.ids.has(cid)) return true;
-      if (subsChSet.handles.has(normHandle(href))) return true;
+    for (const a of item.querySelectorAll('a[href*="/@"], a[href*="/channel/"]')) {
+      try {
+        const p = new URL(a.getAttribute("href"), location.origin).pathname;
+        const cid = p.match(/^\/channel\/(UC[\w-]{22})/)?.[1];
+        if (cid && subsChSet.ids.has(cid)) return true;
+        if (subsChSet.handles.has(normHandle(p))) return true;
+      } catch {}
     }
     const meta = extractItemMetaLines(item);
     for (const line of meta.slice(0, 2)) {
@@ -634,7 +756,7 @@
     return false;
   }
 
-  // Shorts oEmbed metadata cache (shared by Home Shorts & Channel Prefs)
+  // Shorts oEmbed metadata cache
   const SMETA_KEY = "shortsMeta";
   let smeta = storeGet(SMETA_KEY, {});
   const smetaQueue = [];
@@ -652,11 +774,11 @@
       fetch(`/oembed?url=${encodeURIComponent("https://www.youtube.com/shorts/" + id)}&format=json`)
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
-          let h = "";
+          let hh = "";
           try {
-            h = new URL(j?.author_url || "").pathname;
+            hh = new URL(j?.author_url || "").pathname;
           } catch {}
-          smeta[id] = { t: j?.title || "", a: j?.author_name || "", h };
+          smeta[id] = { t: j?.title || "", a: j?.author_name || "", h: hh };
         })
         .catch(() => {
           smeta[id] = { t: "", a: "", h: "" };
@@ -685,7 +807,7 @@
     return chPref({ handle: m.h, name: m.a }) === "videos";
   }
 
-  // Subscribed Shorts IDs cache (for filtering Home Shorts)
+  // Subscribed Shorts IDs cache
   const SUBS_SHORTS_KEY = "subsShortsCache";
   let subsShortsCache = storeGet(SUBS_SHORTS_KEY, { ids: [], at: 0 });
   let subsShortsIds = new Set(subsShortsCache.ids || []);
@@ -693,7 +815,8 @@
   let subsShortsLoading = false;
 
   async function refreshSubsShorts() {
-    if (subsShortsLoading || Date.now() - subsShortsAt < 30 * 60e3) return;
+    if (subsShortsLoading) return;
+    if (subsShortsIds.size > 0 && Date.now() - subsShortsAt < 30 * 60e3) return;
     subsShortsLoading = true;
     try {
       const ids = new Set();
@@ -708,9 +831,11 @@
         text = await browse({ continuation: token });
         parseShortsIds(text).forEach((id) => ids.add(id));
       }
-      subsShortsIds = ids;
-      subsShortsAt = Date.now();
-      storeSet(SUBS_SHORTS_KEY, { ids: [...ids], at: subsShortsAt });
+      if (ids.size) {
+        subsShortsIds = ids;
+        subsShortsAt = Date.now();
+        storeSet(SUBS_SHORTS_KEY, { ids: [...ids], at: subsShortsAt });
+      }
     } catch {
       subsShortsAt = Date.now() - 25 * 60e3;
     } finally {
@@ -736,33 +861,35 @@
     "ytm-reel-shelf-renderer",
     "ytm-rich-section-renderer",
     "ytm-shelf-renderer",
-    "ytm-item-section-renderer",
     "ytd-rich-section-renderer",
     "ytd-shelf-renderer",
-    "ytd-item-section-renderer",
   ].join(",");
 
   function hideFeedBlocks() {
     if (!isSubscriptions()) return;
-    const root = document.querySelector("ytm-browse, ytd-browse[page-subtype='subscriptions']") || document;
+    const root = getActiveBrowse() || document;
     for (const shelf of root.querySelectorAll(
       "ytm-reel-shelf-renderer, ytd-rich-shelf-renderer[is-shorts]"
     )) {
-      const box = shelf.closest("ytm-rich-section-renderer, ytm-item-section-renderer, ytd-rich-section-renderer") || shelf;
+      const box =
+        shelf.closest("ytm-rich-section-renderer, ytd-rich-section-renderer") || shelf;
       box.setAttribute(MARK, "");
     }
-    const heads = root.querySelectorAll("h2, h3, .reel-shelf-title, .shelf-title, #title, span");
+    // Hide YouTube's redundant native filter chips on Subscriptions
+    for (const nativeChips of root.querySelectorAll("ytm-feed-filter-chip-bar-renderer")) {
+      nativeChips.setAttribute(MARK, "");
+    }
+    // Only check real shelf headings (NEVER bare <span> or anything inside video cards!)
+    const heads = root.querySelectorAll(
+      "h2, h3, .reel-shelf-title, .shelf-title, ytm-shelf-renderer #title, ytd-shelf-renderer #title"
+    );
     for (const el of heads) {
-      if (el.children.length > 0) continue;
+      if (el.closest("ytm-rich-item-renderer, ytm-video-with-context-renderer, ytd-rich-item-renderer")) continue;
       const text = (el.textContent || "").trim().toLowerCase();
       if (!FEED_TITLES.has(text)) continue;
       const box = el.closest(SHELF_CONTAINERS);
       if (box && !box.querySelector("#ytx-feed-filters")) {
-        // Don't hide the entire main video section if it contains regular videos
-        const hasRegularVideos = box.querySelectorAll('a[href*="/watch?v="]').length > 3;
-        if (!hasRegularVideos || text !== "shorts") {
-          box.setAttribute(MARK, "");
-        }
+        box.setAttribute(MARK, "");
       }
     }
   }
@@ -790,17 +917,21 @@
   function ageHours(lines) {
     for (const line of lines) {
       if (!/назад|ago/i.test(line)) continue;
-      const m = line.match(/(\d+)\s*([^\s\d]+)/);
+      // Prefer explicit "<num> <unit> назад/ago" so "96 просмотров" is never matched
+      const m = line.match(/(\d+)\s*([^\s\d]+)\s*(?:назад|ago)/i) || line.match(/(\d+)\s*([^\s\d]+)/);
       if (!m) continue;
-      for (const [re, h] of AGE_UNITS) if (re.test(m[2])) return Number(m[1]) * h;
+      for (const [re, hrs] of AGE_UNITS) if (re.test(m[2])) return Number(m[1]) * hrs;
     }
     return null;
   }
 
   function classifyItem(item) {
     const lines = extractItemMetaLines(item);
-    const badges = [...item.querySelectorAll("badge-shape, ytm-thumbnail-overlay-time-status-renderer, .badge-style-type-live-now")]
-      .map((b) => (b.textContent || "").trim().toUpperCase());
+    const badges = [
+      ...item.querySelectorAll(
+        "badge-shape, ytm-thumbnail-overlay-time-status-renderer, .badge-style-type-live-now"
+      ),
+    ].map((b) => (b.textContent || "").trim().toUpperCase());
     const live = badges.some((b) => b === "В ЭФИРЕ" || b === "LIVE");
     const premiere = badges.some((b) => b === "ПРЕМЬЕРА" || b === "PREMIERE" || b === "PREMIERING");
     const upcoming =
@@ -814,8 +945,7 @@
   }
 
   function findActiveFeedContainer() {
-    // Works for both mobile m.youtube.com and desktop ytd
-    const browseEl = document.querySelector("ytm-browse, ytd-browse:not([hidden])");
+    const browseEl = getActiveBrowse();
     if (!browseEl) return null;
     const contents =
       browseEl.querySelector("ytm-rich-grid-renderer > .rich-grid-renderer-contents") ||
@@ -829,17 +959,23 @@
   function ensureFilterBar(parent, contents) {
     let bar = document.getElementById(FILTER_BAR_ID);
     if (!bar) {
-      bar = document.createElement("div");
-      bar.id = FILTER_BAR_ID;
-      bar.innerHTML =
-        '<label><input type="checkbox" data-f="noStreams"><span>Без трансляций</span></label>' +
-        '<label><input type="checkbox" data-f="last24h"><span>За 24 часа</span></label>' +
-        '<label><input type="checkbox" data-f="noWatched"><span>Без просмотренных</span></label>' +
-        '<span class="ytx-chip-sep"></span>' +
-        '<label class="ytx-later-toggle">' +
-        '<input type="checkbox" class="ytx-switch" role="switch" data-f="onlyLater">' +
-        '<span>Отложенные</span><b class="ytx-later-count"></b></label>' +
-        '<span class="ytx-count"></span>';
+      const chip = (f, label) =>
+        h("label", null, h("input", { type: "checkbox", dataset: { f } }), h("span", { textContent: label }));
+      bar = h(
+        "div",
+        { id: FILTER_BAR_ID },
+        chip("noStreams", "Без стримов"),
+        chip("last24h", "24 ч"),
+        chip("noWatched", "Без просмотренных"),
+        h(
+          "label",
+          { className: "ytx-later-toggle" },
+          h("input", { type: "checkbox", className: "ytx-switch", role: "switch", dataset: { f: "onlyLater" } }),
+          h("span", { textContent: "Отложенные" }),
+          h("b", { className: "ytx-later-count" })
+        ),
+        h("span", { className: "ytx-count" })
+      );
       bar.addEventListener("change", (e) => {
         const f = e.target.dataset?.f;
         if (!f) return;
@@ -848,10 +984,17 @@
         schedule();
       });
     }
-    const box = document.getElementById(SUBS_LATER_ID);
-    const anchor = box?.parentElement === parent ? box : contents;
-    if (bar.parentElement !== parent || bar.nextElementSibling !== anchor) {
-      parent.insertBefore(bar, anchor);
+    const avatarStrip = contents.querySelector(":scope > ytm-channel-list-sub-menu-renderer");
+    if (avatarStrip) {
+      if (bar.previousElementSibling !== avatarStrip) {
+        avatarStrip.after(bar);
+      }
+    } else {
+      const box = document.getElementById(SUBS_LATER_ID);
+      const anchor = box?.parentElement === parent ? box : contents;
+      if (bar.parentElement !== parent || bar.nextElementSibling !== anchor) {
+        parent.insertBefore(bar, anchor);
+      }
     }
     const laterMode = !!feedFilters.onlyLater;
     for (const input of bar.querySelectorAll("input")) {
@@ -882,15 +1025,31 @@
     const count = bar.querySelector(".ytx-count");
 
     const laterMode = !!feedFilters.onlyLater;
-    contents.toggleAttribute(FILTERED_MARK, laterMode);
+    const avatarStrip = contents.querySelector(":scope > ytm-channel-list-sub-menu-renderer");
+
     if (laterMode) {
-      renderGrid(parent, contents, SUBS_LATER_ID, laterCards(), LATER_EMPTY);
+      for (const child of contents.children) {
+        if (child === avatarStrip || child === bar || child.id === SUBS_LATER_ID) continue;
+        child.toggleAttribute(FILTERED_MARK, true);
+      }
+      if (bar.parentElement === contents) {
+        renderGridAfter(bar, SUBS_LATER_ID, laterCards(), LATER_EMPTY);
+      } else {
+        contents.toggleAttribute(FILTERED_MARK, true);
+        renderGrid(parent, contents, SUBS_LATER_ID, laterCards(), LATER_EMPTY);
+      }
       count.textContent = "";
       return;
     }
+
+    // Exiting onlyLater: ALWAYS unhide every direct child of contents first (P0 fix!)
+    contents.removeAttribute(FILTERED_MARK);
+    for (const child of contents.children) {
+      if (child.hasAttribute(FILTERED_MARK)) child.removeAttribute(FILTERED_MARK);
+    }
     removeEl(SUBS_LATER_ID);
 
-    const items = contents.querySelectorAll(VIDEO_CARD_SEL);
+    const items = findVideoCards(contents);
     let hidden = 0;
     let sawOlder = false;
     for (const item of items) {
@@ -939,7 +1098,9 @@
       const src = img?.currentSrc || img?.src || "";
       const prev = homeShorts.get(id);
       const title =
-        box.querySelector('h3, h4, [class*="MetadataTitle"], [class*="metadata-title"], .reel-item-endpoint')?.textContent?.trim() ||
+        box
+          .querySelector('h3, h4, [class*="MetadataTitle"], [class*="metadata-title"], .reel-item-endpoint')
+          ?.textContent?.trim() ||
         prev?.title ||
         "";
       const views =
@@ -982,12 +1143,15 @@
         return m[1];
       }
     };
+    const thumbs = entry?.command?.reelWatchEndpoint?.thumbnail?.thumbnails;
+    const thumb = thumbs?.length ? thumbs[thumbs.length - 1].url : "";
     return {
       id,
       title: str("title"),
       author: str("author"),
       channelId: str("channelId"),
       views: compactViews(str("viewCount")),
+      thumb,
     };
   }
 
@@ -999,7 +1163,8 @@
       let body;
       const fresh = !sfeed.token || Date.now() - sfeed.at > SFEED_TTL;
       if (fresh) {
-        const html = await fetch("/shorts/", { credentials: "include" }).then((r) => r.text());
+        const rawHtml = await fetch("/shorts/", { credentials: "include" }).then((r) => r.text());
+        const html = decodeMweb(rawHtml);
         const seq = html.match(/"sequenceContinuation":"([^"]+)"/)?.[1];
         if (!seq) throw new Error("no sequenceContinuation");
         sfeed = { items: [], token: "", at: Date.now() };
@@ -1032,17 +1197,21 @@
   function ensureHomeBar(parent, contents) {
     let bar = document.getElementById(HOME_BAR_ID);
     if (!bar) {
-      bar = document.createElement("div");
-      bar.id = HOME_BAR_ID;
-      bar.className = "ytx-chipbar";
-      bar.innerHTML =
-        '<button type="button" data-mode="videos">Видео</button>' +
-        '<button type="button" data-mode="shorts">Shorts</button>' +
-        '<span class="ytx-chip-sep"></span>' +
-        '<label class="ytx-later-toggle">' +
-        '<input type="checkbox" class="ytx-switch" role="switch" data-f="onlyLater">' +
-        '<span>Отложенные</span><b class="ytx-later-count"></b></label>' +
-        '<span class="ytx-count"></span>';
+      bar = h(
+        "div",
+        { id: HOME_BAR_ID, className: "ytx-chipbar" },
+        h("button", { type: "button", dataset: { mode: "videos" }, textContent: "Видео" }),
+        h("button", { type: "button", dataset: { mode: "shorts" }, textContent: "Shorts" }),
+        h("span", { className: "ytx-chip-sep" }),
+        h(
+          "label",
+          { className: "ytx-later-toggle" },
+          h("input", { type: "checkbox", className: "ytx-switch", role: "switch", dataset: { f: "onlyLater" } }),
+          h("span", { textContent: "Отложенные" }),
+          h("b", { className: "ytx-later-count" })
+        ),
+        h("span", { className: "ytx-count" })
+      );
       bar.addEventListener("click", (e) => {
         const b = e.target.closest("button[data-mode]");
         if (!b || b.disabled) return;
@@ -1060,9 +1229,7 @@
       });
     }
     const anchor =
-      document.getElementById(HOME_SHORTS_ID) ||
-      document.getElementById(HOME_LATER_ID) ||
-      contents;
+      document.getElementById(HOME_SHORTS_ID) || document.getElementById(HOME_LATER_ID) || contents;
     if (bar.parentElement !== parent) {
       parent.insertBefore(bar, anchor.parentElement === parent ? anchor : contents);
     }
@@ -1081,43 +1248,95 @@
     return bar;
   }
 
-  function renderGrid(parent, contents, gridId, cards, empty) {
-    let box = document.getElementById(gridId);
-    if (!box) {
-      box = document.createElement("div");
-      box.id = gridId;
-      box.className = "ytx-grid";
-    }
-    if (box.parentElement !== parent || box.nextElementSibling !== contents) {
-      parent.insertBefore(box, contents);
-    }
+  function buildShortCardEl(id, title, sub, thumb, isSubs = false) {
+    const attrs = { className: "ytx-card ytx-short", dataset: { id } };
+    if (isSubs) attrs.dataset.subs = "1";
+    return h(
+      "div",
+      attrs,
+      h(
+        "a",
+        { className: "ytx-thumb", href: `/shorts/${id}` },
+        h("img", { loading: "lazy", src: thumb, alt: "" })
+      ),
+      h("a", { className: "ytx-title", href: `/shorts/${id}`, textContent: title || "Short" }),
+      h("div", { className: "ytx-sub", textContent: sub || "" })
+    );
+  }
+
+  function buildLaterCardEl(id) {
+    const info = later[id] || {};
+    return h(
+      "div",
+      { className: "ytx-card ytx-video", dataset: { id } },
+      h(
+        "a",
+        { className: "ytx-thumb", href: `/watch?v=${id}` },
+        h("img", { loading: "lazy", src: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, alt: "" })
+      ),
+      h("a", { className: "ytx-title", href: `/watch?v=${id}`, textContent: info.title || "Видео" }),
+      h(
+        "div",
+        { className: "ytx-card-footer" },
+        h("div", { className: "ytx-sub", textContent: info.channel || "" }),
+        h(
+          "div",
+          { className: "ytx-card-btns" },
+          h(
+            "button",
+            { type: "button", className: "ytx-act ytx-nope-btn", dataset: { id }, title: "Не хочу смотреть" },
+            makeSvg(PATH_NOPE)
+          ),
+          h(
+            "button",
+            { type: "button", className: "ytx-act ytx-later-btn ytx-on", dataset: { id } },
+            makeSvg(PATH_DONE),
+            h("span", { textContent: "Отложено" })
+          )
+        )
+      )
+    );
+  }
+
+  function updateGridContents(box, cards, empty) {
     const key = cards.map((c) => c.key).join("|");
     const old = box.dataset.key || "";
     if (old === key) return;
     box.dataset.key = key;
     if (old && cards.length && key.startsWith(old + "|")) {
       const have = old.split("|").length;
-      box.insertAdjacentHTML("beforeend", cards.slice(have).map((c) => c.html).join(""));
+      const frag = document.createDocumentFragment();
+      for (const c of cards.slice(have)) frag.appendChild(c.build());
+      box.appendChild(frag);
+    } else if (cards.length) {
+      const frag = document.createDocumentFragment();
+      for (const c of cards) frag.appendChild(c.build());
+      box.replaceChildren(frag);
     } else {
-      box.innerHTML = cards.length
-        ? cards.map((c) => c.html).join("")
-        : `<div class="ytx-empty">${empty}</div>`;
+      box.replaceChildren(h("div", { className: "ytx-empty", textContent: empty }));
     }
+  }
+
+  function renderGrid(parent, contents, gridId, cards, empty) {
+    let box = document.getElementById(gridId);
+    if (!box) box = h("div", { id: gridId, className: "ytx-grid" });
+    if (box.parentElement !== parent || box.nextElementSibling !== contents) {
+      parent.insertBefore(box, contents);
+    }
+    updateGridContents(box, cards, empty);
+  }
+
+  function renderGridAfter(anchorEl, gridId, cards, empty) {
+    let box = document.getElementById(gridId);
+    if (!box) box = h("div", { id: gridId, className: "ytx-grid" });
+    if (box.previousElementSibling !== anchorEl) anchorEl.after(box);
+    updateGridContents(box, cards, empty);
   }
 
   const LATER_EMPTY = "Пока ничего не отложено — нажми «Позже» на карточке видео";
   function laterCards() {
     const ids = Object.keys(later).sort((a, b) => (later[b].at || 0) - (later[a].at || 0));
-    return ids.map((id) => ({
-      key: id,
-      html:
-        `<div class="ytx-card ytx-video" data-id="${id}">` +
-        `<a class="ytx-thumb" href="/watch?v=${id}"><img loading="lazy" src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt=""></a>` +
-        `<a class="ytx-title" href="/watch?v=${id}">${esc(later[id].title || "Видео")}</a>` +
-        `<div class="ytx-card-footer"><div class="ytx-sub">${esc(later[id].channel)}</div>` +
-        `<button type="button" class="ytx-act ytx-later-btn ytx-on" data-id="${id}">` +
-        `${ICON_DONE}<span>Отложено</span></button></div></div>`,
-    }));
+    return ids.map((id) => ({ key: id, build: () => buildLaterCardEl(id) }));
   }
 
   function applyHome() {
@@ -1128,26 +1347,38 @@
     const host = findActiveFeedContainer();
     if (!host) return;
     const { parent, contents } = host;
-    refreshSubsChannels();
+
+    // Hide Explore / Compass chip on Home chip bar
+    for (const chip of document.querySelectorAll("ytm-chip-cloud-chip-renderer")) {
+      if (chip.querySelector("c3-icon") && !(chip.textContent || "").trim()) {
+        chip.setAttribute(MARK, "");
+      }
+    }
+
+    refreshSubsChannels(false, false);
     refreshSubsShorts();
     const bar = ensureHomeBar(parent, contents);
     const mode = homeView.onlyLater ? "later" : homeView.mode;
     let hidden = 0;
     const seen = new Set();
 
-    // In shorts or later mode, hide entire native feed contents cleanly
+    // Hide YouTube's native category chips ("Все / Видеоигры / Музыка") in Shorts & Watch Later modes
+    const browseEl = getActiveBrowse() || document;
+    for (const nativeChips of browseEl.querySelectorAll("ytm-feed-filter-chip-bar-renderer")) {
+      nativeChips.toggleAttribute(FILTERED_MARK, mode !== "videos");
+    }
+
     if (mode !== "videos") {
       harvestHomeShorts(contents);
       contents.toggleAttribute(FILTERED_MARK, true);
     } else {
       contents.toggleAttribute(FILTERED_MARK, false);
-      // Hide Shorts shelves & non-video shelves inside Home
       for (const shelf of contents.querySelectorAll(
         "ytm-reel-shelf-renderer, ytm-rich-section-renderer, ytd-rich-section-renderer"
       )) {
         shelf.toggleAttribute(FILTERED_MARK, true);
       }
-      for (const el of contents.querySelectorAll(VIDEO_CARD_SEL)) {
+      for (const el of findVideoCards(contents)) {
         const a = el.querySelector('a[href*="/watch?"]');
         const id = a && linkVideoId(a.getAttribute("href"));
         const isShort = !!el.querySelector('a[href*="/shorts/"]');
@@ -1166,20 +1397,13 @@
     if (mode === "shorts") {
       const cards = [];
       const used = new Set();
-      const card = (id, title, sub, thumb) => {
+      const pushShort = (id, title, sub, thumb) => {
         used.add(id);
-        cards.push({
-          key: id,
-          html:
-            `<div class="ytx-card ytx-short" data-id="${id}">` +
-            `<a class="ytx-thumb" href="/shorts/${id}"><img loading="lazy" src="${esc(thumb)}" alt=""></a>` +
-            `<a class="ytx-title" href="/shorts/${id}">${esc(title)}</a>` +
-            `<div class="ytx-sub">${esc(sub)}</div></div>`,
-        });
+        cards.push({ key: `${id}:${title ? 1 : 0}`, build: () => buildShortCardEl(id, title, sub, thumb, false) });
       };
       for (const [id, s] of homeShorts) {
         if (used.has(id) || subsShortsIds.has(id)) continue;
-        card(id, s.title, s.views, s.thumb);
+        pushShort(id, s.title, s.views, s.thumb);
       }
       for (const s of sfeed.items) {
         if (used.has(s.id) || subsShortsIds.has(s.id) || subsChSet.ids.has(s.channelId)) continue;
@@ -1194,11 +1418,11 @@
           title = m.t;
           author = m.a;
         }
-        card(
+        pushShort(
           s.id,
           title,
           [author, s.views].filter(Boolean).join(" · "),
-          `https://i.ytimg.com/vi/${s.id}/frame0.jpg`
+          s.thumb || `https://i.ytimg.com/vi/${s.id}/frame0.jpg`
         );
       }
       renderGrid(parent, contents, HOME_SHORTS_ID, cards, "Загружаю Shorts…");
@@ -1227,20 +1451,25 @@
     { passive: true }
   );
 
-  // ---------- 7. Bottom Navigation ("Shorts" -> "Shorts подписок") & Subs Shorts Page ----------
+  // ---------- 7. Bottom Navigation ("Shorts" -> "Shorts подп.") ----------
   function patchBottomShortsTab() {
     const tabs = document.querySelectorAll("ytm-pivot-bar-item-renderer");
+    const onSubsShorts = isSubsShortsPage();
     for (const tab of tabs) {
-      const textEl = tab.querySelector(".pivot-bar-item-title, span");
-      const text = (textEl?.textContent || "").trim().toLowerCase();
+      const titleBox = tab.querySelector(".pivot-bar-item-title");
+      if (!titleBox) continue;
+      const textTarget = titleBox.querySelector("span") || titleBox;
+      const text = (textTarget.textContent || "").trim().toLowerCase();
       const isShorts =
-        tab.hasAttribute(SHORTS_MARK) ||
-        text === "shorts" ||
-        !!tab.querySelector(".pivot-shorts");
-      if (!isShorts) continue;
-      tab.setAttribute(SHORTS_MARK, "");
-      if (textEl && textEl.textContent.trim() !== "Shorts подп.") {
-        textEl.textContent = "Shorts подп.";
+        tab.hasAttribute(SHORTS_MARK) || text === "shorts" || !!tab.querySelector(".pivot-shorts");
+      if (isShorts) {
+        tab.setAttribute(SHORTS_MARK, "");
+        if (textTarget.textContent.trim() !== "Shorts подп.") {
+          textTarget.textContent = "Shorts подп.";
+        }
+        tab.toggleAttribute("data-ytx-active-tab", onSubsShorts);
+      } else {
+        tab.removeAttribute("data-ytx-active-tab");
       }
     }
   }
@@ -1319,9 +1548,8 @@
         if (!ssGet(SS_TOKEN) && !pageFetchedThisVisit) {
           pageFetchedThisVisit = true;
           await politeWait();
-          // Fetch WEB subscriptions/shorts endpoint (guaranteed Shorts shelf feed)
-          const text = await fetch("/feed/subscriptions/shorts", { credentials: "include" }).then(
-            (r) => r.text()
+          const text = await fetch("/feed/subscriptions/shorts", { credentials: "include" }).then((r) =>
+            r.text()
           );
           const tok = parseToken(text);
           if (tok) ssSet(SS_TOKEN, tok);
@@ -1348,7 +1576,18 @@
     return subsLoading;
   }
 
-  // Render & enhance /feed/subscriptions/shorts (native grid if present, else our 2-col fallback grid!)
+  let prefetchTimer = 0;
+  function prefetchAhead() {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => {
+      if (!subsCur || searching || subsLoading || !subsMode()) return;
+      let cur = subsCur;
+      let ahead = 0;
+      while (ahead < 2 && (cur = neighbour(cur, 1))) ahead++;
+      if (ahead < 2 && ssGet(SS_TOKEN)) loadSubs();
+    }, 800);
+  }
+
   const SUBS_SHORTS_BAR_ID = "ytx-subs-shorts-bar";
   const SUBS_SHORTS_GRID_ID = "ytx-subs-shorts-grid";
   let subsPageLoadedFor = null;
@@ -1360,7 +1599,7 @@
       removeEl(SUBS_SHORTS_GRID_ID);
       return;
     }
-    const browseEl = document.querySelector("ytm-browse, ytd-browse:not([hidden])") || document.body;
+    const browseEl = getActiveBrowse() || document.body;
     if (!browseEl) return;
 
     if (subsPageLoadedFor !== location.href) {
@@ -1368,33 +1607,34 @@
       ssSet(SS_LIST, "[]");
       ssSet(SS_TOKEN, "");
       pageFetchedThisVisit = false;
-      if (Date.now() - syncedAt > HISTORY_FORCE_MIN_MS) syncHistory(true);
+      if (Date.now() - syncedAt > HISTORY_FORCE_MIN_MS) syncHistory(true, false);
     }
 
-    // Ensure top bar with "Без просмотренных" toggle
     let bar = document.getElementById(SUBS_SHORTS_BAR_ID);
     if (!bar) {
-      bar = document.createElement("div");
-      bar.id = SUBS_SHORTS_BAR_ID;
-      bar.innerHTML =
-        '<span>Shorts подписок</span>' +
-        '<label><input type="checkbox" class="ytx-switch"><span>Без просмотренных</span></label>';
-      bar.querySelector("input").addEventListener("change", (e) => {
+      const swInput = h("input", { type: "checkbox", className: "ytx-switch" });
+      swInput.addEventListener("change", (e) => {
         skipEnabled = e.target.checked;
         storeSet(SKIP_KEY, skipEnabled);
         schedule();
       });
+      bar = h(
+        "div",
+        { id: SUBS_SHORTS_BAR_ID },
+        h("span", { textContent: "Shorts подписок" }),
+        h("label", null, swInput, h("span", { textContent: "Без просмотренных" }))
+      );
       browseEl.prepend(bar);
     }
     const sw = bar.querySelector("input");
     if (sw.checked !== skipEnabled) sw.checked = skipEnabled;
 
-    // Collect native Shorts links if YouTube rendered them natively
     const nativeLinks = [...browseEl.querySelectorAll('a[href*="/shorts/"]')].filter(
-      (a) => !a.closest(`#${SUBS_SHORTS_GRID_ID}, ytm-pivot-bar-renderer`)
+      (a) => a.offsetParent !== null && !a.closest(`#${SUBS_SHORTS_GRID_ID}, ytm-pivot-bar-renderer`)
     );
     if (nativeLinks.length > 0) {
       removeEl(SUBS_SHORTS_GRID_ID);
+      for (const ch of browseEl.children) ch.removeAttribute(FILTERED_MARK);
       const domIds = [];
       const seen = new Set();
       for (const a of nativeLinks) {
@@ -1415,7 +1655,12 @@
       const rest = subsList().filter((id) => !seen.has(id));
       ssSet(SS_LIST, JSON.stringify(domIds.concat(rest)));
     } else {
-      // Mobile web didn't render native /feed/subscriptions/shorts grid -> render our own!
+      // Hide empty/error native MWEB shell under our Shorts grid
+      for (const ch of browseEl.children) {
+        if (ch.id !== SUBS_SHORTS_BAR_ID && ch.id !== SUBS_SHORTS_GRID_ID) {
+          ch.toggleAttribute(FILTERED_MARK, true);
+        }
+      }
       const list = subsList();
       if (!list.length && !subsLoading && !pageFetchedThisVisit) {
         loadSubs();
@@ -1427,35 +1672,24 @@
         const m = smeta[id];
         if (!m) needMeta(id);
         cards.push({
-          key: id,
-          html:
-            `<div class="ytx-card ytx-short" data-id="${id}" data-subs="1">` +
-            `<a class="ytx-thumb" href="/shorts/${id}"><img loading="lazy" src="https://i.ytimg.com/vi/${id}/frame0.jpg" alt=""></a>` +
-            `<a class="ytx-title" href="/shorts/${id}">${esc(m?.t || "Short")}</a>` +
-            `<div class="ytx-sub">${esc(m?.a || "")}</div></div>`,
+          key: `${id}:${m?.t ? 1 : 0}`,
+          build: () =>
+            buildShortCardEl(id, m?.t || "Short", m?.a || "", `https://i.ytimg.com/vi/${id}/frame0.jpg`, true),
         });
       }
-      let box = document.getElementById(SUBS_SHORTS_GRID_ID);
-      if (!box) {
-        box = document.createElement("div");
-        box.id = SUBS_SHORTS_GRID_ID;
-        box.className = "ytx-grid";
-        bar.after(box);
-      }
-      const key = cards.map((c) => c.key).join("|");
-      if (box.dataset.key !== key) {
-        box.dataset.key = key;
-        box.innerHTML = cards.length
-          ? cards.map((c) => c.html).join("")
-          : `<div class="ytx-empty">${subsLoading ? "Загружаю Shorts подписок…" : "Shorts подписок не найдены"}</div>`;
-      }
-      if (box.getBoundingClientRect().bottom < innerHeight + 600 && !subsLoading && ssGet(SS_TOKEN)) {
+      renderGridAfter(
+        bar,
+        SUBS_SHORTS_GRID_ID,
+        cards,
+        subsLoading ? "Загружаю Shorts подписок…" : "Shorts подписок не найдены"
+      );
+      const box = document.getElementById(SUBS_SHORTS_GRID_ID);
+      if (box && box.getBoundingClientRect().bottom < innerHeight + 600 && !subsLoading && ssGet(SS_TOKEN)) {
         loadSubs();
       }
     }
   }
 
-  // Click on any Short on /feed/subscriptions/shorts enters strict subsMode
   document.addEventListener(
     "click",
     (e) => {
@@ -1467,7 +1701,6 @@
     true
   );
 
-  // Click on our custom cards
   window.addEventListener(
     "click",
     (e) => {
@@ -1486,7 +1719,7 @@
     true
   );
 
-  // Floating Shorts player toggle ("Без просмотренных")
+  // Floating Shorts player toggle + compact settings button
   const SHORTS_FLOAT_ID = "ytx-shorts-float";
   function ensureShortsFloat() {
     if (!location.pathname.startsWith("/shorts/")) {
@@ -1495,14 +1728,24 @@
     }
     let el = document.getElementById(SHORTS_FLOAT_ID);
     if (!el) {
-      el = document.createElement("label");
-      el.id = SHORTS_FLOAT_ID;
-      el.innerHTML =
-        '<input type="checkbox" class="ytx-switch"><span>Без просмотренных</span><span class="ytx-mode-tag"></span>';
-      el.querySelector("input").addEventListener("change", (e) => {
+      const swInput = h("input", { type: "checkbox", className: "ytx-switch" });
+      swInput.addEventListener("change", (e) => {
         skipEnabled = e.target.checked;
         storeSet(SKIP_KEY, skipEnabled);
       });
+      const cfgBtn = h("button", { type: "button", className: "ytx-float-cfg", title: "Настройки" }, makeSvg(PATH_SLIDERS));
+      cfgBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openSettingsModal();
+      });
+      el = h(
+        "div",
+        { id: SHORTS_FLOAT_ID },
+        h("label", null, swInput, h("span", { textContent: "Без просмотренных" })),
+        h("span", { className: "ytx-mode-tag" }),
+        cfgBtn
+      );
       (document.body || document.documentElement).appendChild(el);
     }
     const sw = el.querySelector("input");
@@ -1513,10 +1756,9 @@
     tag.style.display = inSubs ? "" : "none";
   }
 
-  // Shorts Player Controller (touch swipe + strict subs order + skip watched)
+  // Shorts Player Controller (touch interception in subsMode + early ytxPlaying + prefetchAhead)
   const gotoShort = (id) => window.ytxNavigate(`/shorts/${id}`);
   let direction = 1;
-  let lastUserNavAt = 0;
   let prevPath = location.pathname;
   let subsCur = null;
   let pendingTarget = null;
@@ -1527,7 +1769,6 @@
   let skipsInRow = 0;
   const MAX_SKIPS_IN_ROW = 15;
   const keepThisVisit = new Set();
-  let mutedByUs = false;
 
   function setSkipping(on) {
     document.documentElement.classList.toggle("ytx-skipping", on);
@@ -1536,12 +1777,16 @@
       for (const v of videos) {
         if (!v.muted) {
           v.muted = true;
-          mutedByUs = true;
+          v.dataset.ytxMutedByUs = "1";
         }
       }
-    } else if (mutedByUs) {
-      for (const v of videos) v.muted = false;
-      mutedByUs = false;
+    } else {
+      for (const v of videos) {
+        if (v.dataset.ytxMutedByUs === "1") {
+          v.muted = false;
+          delete v.dataset.ytxMutedByUs;
+        }
+      }
     }
   }
 
@@ -1588,9 +1833,12 @@
     }
   }
 
-  // Touch swipe detection for Shorts player
   let touchStartY = null;
   let touchStartX = null;
+  let navLockUntil = 0;
+  function inSubsPlayerIntercept() {
+    return location.pathname.startsWith("/shorts/") && subsMode() && subsList().length > 0 && !!subsCur;
+  }
   window.addEventListener(
     "touchstart",
     (e) => {
@@ -1605,6 +1853,23 @@
     { passive: true, capture: true }
   );
   window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (touchStartY == null || !inSubsPlayerIntercept()) return;
+      const y = e.touches[0]?.clientY;
+      const x = e.touches[0]?.clientX;
+      if (y == null) return;
+      const dy = Math.abs(touchStartY - y);
+      const dx = Math.abs((x ?? touchStartX) - touchStartX);
+      if (dy > 14 && dy > dx) {
+        // Prevent YouTube's native Shorts carousel from racing our strict subs list
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    { passive: false, capture: true }
+  );
+  window.addEventListener(
     "touchend",
     (e) => {
       if (touchStartY == null || !location.pathname.startsWith("/shorts/")) return;
@@ -1613,11 +1878,11 @@
       const dy = touchStartY - (y ?? touchStartY);
       const dx = Math.abs((x ?? touchStartX) - touchStartX);
       touchStartY = null;
-      if (Math.abs(dy) > 45 && Math.abs(dy) > dx) {
+      if (Math.abs(dy) > 42 && Math.abs(dy) > dx) {
         const dir = dy > 0 ? 1 : -1;
         direction = dir;
-        lastUserNavAt = Date.now();
-        if (subsMode() && subsList().length && subsCur && !pendingTarget && !searching) {
+        if (inSubsPlayerIntercept() && !pendingTarget && !searching && Date.now() >= navLockUntil) {
+          navLockUntil = Date.now() + 350;
           navigateSubsFrom(subsCur, dir);
         }
       }
@@ -1627,10 +1892,21 @@
 
   function advanceNativeShort(dir) {
     const btn = document.querySelector(
-      dir > 0 ? "#navigation-button-down button, .navigation-button-down" : "#navigation-button-up button, .navigation-button-up"
+      dir > 0
+        ? "#navigation-button-down button, .navigation-button-down"
+        : "#navigation-button-up button, .navigation-button-up"
     );
     if (btn && !btn.disabled) {
       btn.click();
+      return;
+    }
+    // Mobile m.youtube.com Shorts scroll container
+    const scroller =
+      document.querySelector(".reel-video-in-sequence-new")?.parentElement ||
+      document.querySelector("ytm-shorts .shorts-container") ||
+      document.scrollingElement;
+    if (scroller && scroller.scrollHeight > scroller.clientHeight + 50) {
+      scroller.scrollBy({ top: dir * innerHeight, behavior: "auto" });
       return;
     }
     const key = dir > 0 ? "ArrowDown" : "ArrowUp";
@@ -1644,6 +1920,18 @@
     const inPlayer = path.startsWith("/shorts/");
     const cameFromPlayer = prevPath.startsWith("/shorts/");
     const urlId = inPlayer ? shortsId(path) : null;
+    const playing = document.documentElement.dataset.ytxPlaying;
+    let id = urlId;
+    if (
+      inPlayer &&
+      cameFromPlayer &&
+      /^[\w-]{11}$/.test(playing || "") &&
+      playing !== urlId &&
+      playing !== subsCur &&
+      playing !== pendingTarget
+    ) {
+      id = playing;
+    }
     const prev = prevPath;
     prevPath = path;
 
@@ -1663,22 +1951,24 @@
       else if (!subsMode()) ssSet(SS_MODE, "0");
     }
 
-    syncHistory();
-    if (!urlId) return;
+    syncHistory(false, false);
+    if (!id) return;
 
     if (subsMode() && subsList().length) {
       if (!cameFromPlayer || !subsCur) {
-        subsCur = urlId;
+        subsCur = id;
         pendingTarget = null;
-        keepThisVisit.add(urlId);
+        keepThisVisit.add(id);
+        prefetchAhead();
         setSkipping(false);
         return;
       }
       if (pendingTarget) {
-        if (urlId === pendingTarget) {
-          subsCur = urlId;
+        if (id === pendingTarget) {
+          subsCur = id;
           pendingTarget = null;
-          keepThisVisit.add(urlId);
+          keepThisVisit.add(id);
+          prefetchAhead();
           setSkipping(false);
         } else if (Date.now() - pendingAt > 2500) {
           pendingTarget = null;
@@ -1686,11 +1976,16 @@
         }
         return;
       }
-      if (urlId !== subsCur && !searching) {
+      if (id !== subsCur && !searching) {
         const expected = neighbour(subsCur, direction);
-        if (urlId === expected) {
-          subsCur = urlId;
-          keepThisVisit.add(urlId);
+        if (id !== urlId) {
+          if (id !== expected) setSkipping(true);
+          return;
+        }
+        if (id === expected) {
+          subsCur = id;
+          keepThisVisit.add(id);
+          prefetchAhead();
           setSkipping(false);
         } else {
           navigateSubsFrom(subsCur, direction);
@@ -1699,21 +1994,21 @@
       return;
     }
 
-    // Standard Shorts mode with skipEnabled
-    if (keepThisVisit.has(urlId)) {
+    if (keepThisVisit.has(id)) {
       setSkipping(false);
       return;
     }
-    if (!cameFromPlayer || !(skipEnabled && watched[urlId]) || skipsInRow >= MAX_SKIPS_IN_ROW) {
-      keepThisVisit.add(urlId);
+    if (!cameFromPlayer || !(skipEnabled && watched[id]) || skipsInRow >= MAX_SKIPS_IN_ROW) {
+      keepThisVisit.add(id);
       skipsInRow = 0;
       setSkipping(false);
       return;
     }
     setSkipping(true);
-    if (urlId === skipId && Date.now() - skipAt < 900) return;
-    if (urlId !== skipId) skipsInRow++;
-    skipId = urlId;
+    if (id !== urlId) return;
+    if (id === skipId && Date.now() - skipAt < 900) return;
+    if (id !== skipId) skipsInRow++;
+    skipId = id;
     skipAt = Date.now();
     advanceNativeShort(direction);
   }
@@ -1740,31 +2035,47 @@
     }
   }, 300);
 
-  // ---------- 10. Settings Button & Bottom Sheet ----------
+  // ---------- 10. Settings Button (strictly before Search icon) & Bottom Sheet ----------
   const SETTINGS_BTN_ID = "ytx-settings-btn";
   const SETTINGS_MODAL_ID = "ytx-settings-modal";
-  const ICON_SLIDERS =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>';
 
   function openSettingsModal() {
     let modal = document.getElementById(SETTINGS_MODAL_ID);
     if (!modal) {
-      modal = document.createElement("div");
-      modal.id = SETTINGS_MODAL_ID;
-      modal.innerHTML =
-        '<div class="ytx-sheet">' +
-        '<div class="ytx-sheet-head"><h3>YouTube Custom</h3><button type="button" class="ytx-sheet-close">×</button></div>' +
-        '<label class="ytx-sheet-row"><span>Фоновое воспроизведение<small>Звук продолжает играть при сворачивании и выключенном экране</small></span><input type="checkbox" class="ytx-switch" data-cfg="bgPlay"></label>' +
-        '<label class="ytx-sheet-row"><span>Блокировка рекламы<small>Скрывает рекламные карточки и проматывает видеорекламу</small></span><input type="checkbox" class="ytx-switch" data-cfg="adBlock"></label>' +
-        '<label class="ytx-sheet-row"><span>Картинка в картинке (PiP)<small>Сворачивать видео в мини-окно при выходе на рабочий стол</small></span><input type="checkbox" class="ytx-switch" data-cfg="pip"></label>' +
-        '<label class="ytx-sheet-row"><span>Пропускать просмотренные Shorts<small>Автоматически перелистывать ролики из истории</small></span><input type="checkbox" class="ytx-switch" data-cfg="skipWatched"></label>' +
-        '<div class="ytx-sheet-actions">' +
-        '<button type="button" class="ytx-sheet-btn" data-act="sync">Обновить историю</button>' +
-        '<button type="button" class="ytx-sheet-btn" data-act="export">Экспорт в буфер</button>' +
-        '<button type="button" class="ytx-sheet-btn" data-act="import">Импорт из буфера</button>' +
-        '</div>' +
-        '<div class="ytx-sheet-stats"></div>' +
-        '</div>';
+      const row = (title, sub, cfgKey) =>
+        h(
+          "label",
+          { className: "ytx-sheet-row" },
+          h("span", null, title, h("small", { textContent: sub })),
+          h("input", { type: "checkbox", className: "ytx-switch", dataset: { cfg: cfgKey } })
+        );
+      modal = h(
+        "div",
+        { id: SETTINGS_MODAL_ID },
+        h(
+          "div",
+          { className: "ytx-sheet" },
+          h(
+            "div",
+            { className: "ytx-sheet-head" },
+            h("h3", { textContent: "YouTube Custom" }),
+            h("button", { type: "button", className: "ytx-sheet-close", textContent: "×" })
+          ),
+          row("Фоновое воспроизведение", "Звук играет при сворачивании и выключенном экране", "bgPlay"),
+          row("Блокировка рекламы", "Скрывает рекламные карточки и проматывает видеорекламу", "adBlock"),
+          row("Картинка в картинке (PiP)", "Сворачивать видео в мини-окно при сворачивании приложения", "pip"),
+          row("Пропускать просмотренные Shorts", "Автоматически перелистывать ролики из истории", "skipWatched"),
+          h(
+            "div",
+            { className: "ytx-sheet-actions" },
+            h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "sync" }, textContent: "Обновить историю" }),
+            h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "syncSubs" }, textContent: "Обновить подписки" }),
+            h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "export" }, textContent: "Экспорт JSON" }),
+            h("button", { type: "button", className: "ytx-sheet-btn", dataset: { act: "import" }, textContent: "Импорт JSON" })
+          ),
+          h("div", { className: "ytx-sheet-stats" })
+        )
+      );
       modal.addEventListener("click", (e) => {
         if (e.target === modal || e.target.closest(".ytx-sheet-close")) {
           modal.classList.remove("ytx-open");
@@ -1776,14 +2087,16 @@
         if (act === "sync") {
           modal.classList.remove("ytx-open");
           toast("Обновляю историю просмотров…");
-          syncHistory(true);
+          syncHistory(true, true);
+        } else if (act === "syncSubs") {
+          modal.classList.remove("ytx-open");
+          toast("Обновляю список подписок…");
+          refreshSubsChannels(true, true);
         } else if (act === "export") {
           try {
             const json = window.YtxBridge?.exportUserData?.() || "";
-            if (json) {
-              window.YtxBridge?.copyToClipboard?.(json);
-              toast("Настройки и списки скопированы в буфер");
-            }
+            const copied = json && window.YtxBridge?.copyToClipboard?.(json);
+            toast(copied ? "Настройки и списки скопированы в буфер" : "Не удалось скопировать (слишком большой объём)");
           } catch {
             toast("Ошибка экспорта");
           }
@@ -1819,7 +2132,10 @@
           schedule();
           return;
         }
-        const next = { ...(window.__ytxAppSettings || { bgPlay: true, adBlock: true, pip: true }), [key]: e.target.checked };
+        const next = {
+          ...(window.__ytxAppSettings || { bgPlay: true, adBlock: true, pip: true }),
+          [key]: e.target.checked,
+        };
         window.__ytxApplyAppSettings?.(next);
         try {
           window.YtxBridge?.setAppSettings?.(JSON.stringify(next));
@@ -1834,33 +2150,33 @@
     modal.querySelector('[data-cfg="pip"]').checked = cfg.pip !== false;
     modal.querySelector('[data-cfg="skipWatched"]').checked = !!skipEnabled;
     modal.querySelector(".ytx-sheet-stats").textContent =
-      `История: ${Object.keys(watched).length} · Отложено: ${Object.keys(later).length} · Скрыто: ${Object.keys(nope).length} · Каналы: ${Object.keys(chPrefs).length}`;
+      `История Google: ${Object.keys(watched).length} · Подписок: ${(subsCh.ids || []).length} · Отложено: ${Object.keys(later).length} · Скрыто: ${Object.keys(nope).length}`;
     modal.classList.add("ytx-open");
   }
 
   function ensureSettingsButton() {
-    const topbar = document.querySelector("ytm-mobile-topbar-renderer .mobile-topbar-header-content, ytm-mobile-topbar-renderer");
-    if (!topbar) return;
+    const rightBox = document.querySelector(
+      "ytm-mobile-topbar-renderer header .mobile-topbar-header-content"
+    );
+    if (!rightBox) return;
+    const searchBtn = rightBox.querySelector(".topbar-button-search-button");
     let btn = document.getElementById(SETTINGS_BTN_ID);
     if (!btn) {
-      btn = document.createElement("button");
-      btn.id = SETTINGS_BTN_ID;
-      btn.type = "button";
-      btn.title = "Настройки YouTube Custom";
-      btn.innerHTML = ICON_SLIDERS;
+      btn = h(
+        "button",
+        { id: SETTINGS_BTN_ID, type: "button", title: "Настройки YouTube Custom" },
+        makeSvg(PATH_SLIDERS)
+      );
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         openSettingsModal();
       });
     }
-    if (!topbar.contains(btn)) {
-      const searchBtn = topbar.querySelector("button, ytm-topbar-menu-button-renderer");
-      if (searchBtn && searchBtn.parentElement) {
-        searchBtn.parentElement.insertBefore(btn, searchBtn);
-      } else {
-        topbar.appendChild(btn);
-      }
+    if (searchBtn) {
+      if (btn.nextElementSibling !== searchBtn) searchBtn.before(btn);
+    } else if (btn.parentElement !== rightBox) {
+      rightBox.prepend(btn);
     }
   }
 

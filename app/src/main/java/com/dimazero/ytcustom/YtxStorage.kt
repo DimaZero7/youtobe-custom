@@ -77,7 +77,7 @@ class YtxStorage(context: Context) {
                 root.put(key, raw)
             }
         }
-        return root.toString(2)
+        return root.toString()
     }
 
     fun importUserData(json: String): Boolean {

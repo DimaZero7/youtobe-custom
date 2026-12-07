@@ -1,4 +1,4 @@
-/* ===== YouTube Custom (Android WebView / m.youtube.com) ===== */
+/* ===== YouTube Custom (Android WebView / m.youtube.com) — Material 3 Dark Native Style ===== */
 
 [data-yt-hide-most-relevant],
 [data-ytx-filtered] {
@@ -27,26 +27,30 @@ html.ytx-adblock ytm-statement-banner-renderer {
   display: none !important;
 }
 
-/* ===== Picture-in-Picture clean video layout ===== */
+/* ===== Picture-in-Picture clean video layout (Watch + Shorts) ===== */
 html.ytx-pip ytm-mobile-topbar-renderer,
 html.ytx-pip ytm-pivot-bar-renderer,
 html.ytx-pip #ytx-home-bar,
 html.ytx-pip #ytx-feed-filters,
 html.ytx-pip #ytx-shorts-float,
 html.ytx-pip #ytx-settings-modal,
-html.ytx-pip ytm-watch > *:not(.player-container):not(#player-container-id) {
+html.ytx-pip ytm-single-column-watch-next-results-renderer,
+html.ytx-pip ytm-engagement-panel-section-list-renderer,
+html.ytx-pip .reel-player-overlay-renderer {
   display: none !important;
 }
 html.ytx-pip .player-container,
-html.ytx-pip #player-container-id {
+html.ytx-pip #player-container-id,
+html.ytx-pip #player-shorts-container {
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
   height: 100vh !important;
   z-index: 99999 !important;
+  background: #000 !important;
 }
 
-/* ===== Watched badge (green frame + corner pill) ===== */
+/* ===== Watched badge (green frame + subtle corner pill; never breaks absolute links) ===== */
 a[data-ytx-watched*="p"] {
   position: relative !important;
 }
@@ -57,27 +61,27 @@ a[data-ytx-watched]::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 24;
   pointer-events: none;
-  border-radius: var(--ytx-watched-radius, 10px);
-  box-shadow: inset 0 0 0 2px rgba(62, 214, 120, 0.95), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
+  border-radius: var(--ytx-watched-radius, 0px);
+  box-shadow: inset 0 0 0 2px rgba(62, 214, 120, 0.92), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
 }
 a[data-ytx-watched]::before {
   content: "Просмотрено";
   position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 11;
+  top: 8px;
+  left: 8px;
+  z-index: 25;
   pointer-events: none;
   height: 20px;
-  padding: 0 6px 0 18px;
+  padding: 0 7px 0 19px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.76)
+  background: rgba(15, 15, 15, 0.82)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233ed678' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E")
-    no-repeat 3px center / 13px;
-  color: #fff;
+    no-repeat 4px center / 13px;
+  color: #f1f1f1;
   font: 500 11px/20px Roboto, Arial, sans-serif;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.15px;
   white-space: nowrap;
 }
 
@@ -89,16 +93,44 @@ html.ytx-skipping #player-shorts-container video {
   opacity: 0 !important;
 }
 
-/* ===== Toggle switch (YouTube style) ===== */
+/* ===== Native-style bottom tab label for "Shorts подп." ===== */
+ytm-pivot-bar-item-renderer[data-yt-subs-shorts] .pivot-bar-item-title,
+ytm-pivot-bar-item-renderer[data-yt-subs-shorts] .pivot-bar-item-title span {
+  white-space: nowrap !important;
+  font-size: 10px !important;
+  line-height: 12px !important;
+}
+ytm-pivot-bar-item-renderer[data-yt-subs-shorts] .pivot-bar-item-tab {
+  position: relative;
+}
+ytm-pivot-bar-item-renderer[data-yt-subs-shorts] .pivot-bar-item-tab::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: calc(50% - 15px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3ed678;
+  box-shadow: 0 0 0 1.5px #0f0f0f;
+  pointer-events: none;
+}
+ytm-pivot-bar-item-renderer[data-ytx-active-tab] .pivot-bar-item-tab,
+ytm-pivot-bar-item-renderer[data-ytx-active-tab] .pivot-bar-item-title {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+
+/* ===== Toggle switch (YouTube Material 3 style) ===== */
 .ytx-switch {
   appearance: none;
   -webkit-appearance: none;
   flex: none;
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: 34px;
+  height: 18px;
   margin: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.22);
   cursor: pointer;
   transition: background 0.2s;
@@ -108,11 +140,11 @@ html.ytx-skipping #player-shorts-container video {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #aaa;
-  transition: transform 0.24s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.2s;
+  background: #bbb;
+  transition: transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.2s;
 }
 .ytx-switch:checked {
   background: #f1f1f1;
@@ -122,29 +154,20 @@ html.ytx-skipping #player-shorts-container video {
   background: #0f0f0f;
 }
 
-/* ===== Chip bars (Home & Subscriptions): single swipeable row ===== */
+/* ===== Chip bars (Home & Subscriptions): clean wrap so ALL controls stay visible on 384dp ===== */
 .ytx-chipbar,
 #ytx-feed-filters {
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
   box-sizing: border-box;
   padding: 8px 12px;
   margin: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
   background: var(--yt-spec-base-background, #0f0f0f);
   color: var(--yt-spec-text-primary, #f1f1f1);
   font: 500 13px/18px Roboto, Arial, sans-serif;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-.ytx-chipbar::-webkit-scrollbar,
-#ytx-feed-filters::-webkit-scrollbar {
-  display: none;
 }
 
 .ytx-chipbar button,
@@ -159,12 +182,19 @@ html.ytx-skipping #player-shorts-container video {
   box-sizing: border-box;
   border: 0;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.1));
   color: var(--yt-spec-text-primary, #f1f1f1);
   font: 500 13px/18px Roboto, Arial, sans-serif;
+  letter-spacing: 0.1px;
   white-space: nowrap;
   user-select: none;
-  transition: background 0.15s, color 0.15s, opacity 0.25s, transform 0.25s;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s, opacity 0.2s, transform 0.2s;
+}
+
+.ytx-chipbar button:active,
+#ytx-feed-filters label:active {
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .ytx-chipbar button.ytx-sel,
@@ -184,8 +214,8 @@ html.ytx-skipping #player-shorts-container video {
 .ytx-chip-sep {
   flex: none;
   width: 1px;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.2);
+  height: 20px;
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .ytx-later-toggle,
@@ -194,27 +224,18 @@ html.ytx-skipping #player-shorts-container video {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   height: 32px;
-  padding: 0 10px 0 6px;
+  padding: 0 10px 0 8px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--yt-spec-badge-chip-background, rgba(255, 255, 255, 0.1));
   color: var(--yt-spec-text-primary, #f1f1f1);
   white-space: nowrap;
 }
 #ytx-feed-filters .ytx-later-toggle .ytx-switch {
   position: relative;
   opacity: 1;
-  width: 34px;
-  height: 18px;
   pointer-events: auto;
-}
-#ytx-feed-filters .ytx-later-toggle .ytx-switch::before {
-  width: 14px;
-  height: 14px;
-}
-#ytx-feed-filters .ytx-later-toggle .ytx-switch:checked::before {
-  transform: translateX(16px);
 }
 
 .ytx-later-count:not(:empty) {
@@ -223,55 +244,58 @@ html.ytx-skipping #player-shorts-container video {
   padding: 0 5px;
   box-sizing: border-box;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.18);
   font: 500 11px/18px Roboto, Arial, sans-serif;
   text-align: center;
 }
 
 .ytx-count {
   flex: none;
-  color: #aaa;
+  color: #8e8e8e;
   font: 400 12px/18px Roboto, Arial, sans-serif;
   white-space: nowrap;
 }
 
 #ytx-feed-filters label.ytx-off,
 .ytx-chipbar button.ytx-off {
-  opacity: 0.35;
-  transform: scale(0.95);
+  opacity: 0.32;
+  transform: scale(0.96);
   pointer-events: none;
 }
 
-/* ===== Card action buttons ("Позже" / "Не хочу смотреть"): always visible on mobile ===== */
+/* ===== Card action buttons ("Позже" / "Не хочу смотреть"): sleek tonal pills, responsive ===== */
 .ytx-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px 10px;
+  padding: 4px 12px 14px 12px;
+  margin-top: 0;
+  box-sizing: border-box;
 }
 .ytx-act {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
+  height: 28px;
   padding: 0 12px 0 8px;
   border: 0;
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #f1f1f1;
-  font: 500 12px/18px Roboto, Arial, sans-serif;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #e2e2e2;
+  font: 500 12px/16px Roboto, Arial, sans-serif;
   white-space: nowrap;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s, color 0.12s;
 }
 .ytx-act:active {
-  background: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.2);
 }
 .ytx-act svg {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   fill: currentColor;
 }
 .ytx-later-btn.ytx-on {
@@ -285,7 +309,7 @@ html.ytx-skipping #player-shorts-container video {
   gap: 14px 10px;
   width: 100%;
   box-sizing: border-box;
-  padding: 12px 12px 84px;
+  padding: 10px 12px 84px;
   background: var(--yt-spec-base-background, #0f0f0f);
 }
 #ytx-home-shorts,
@@ -343,42 +367,53 @@ html.ytx-skipping #player-shorts-container video {
 .ytx-card .ytx-sub {
   color: #aaa;
   font: 400 12px/16px Roboto, Arial, sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ytx-video .ytx-card-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 4px;
+}
+.ytx-video .ytx-card-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }
 .ytx-empty {
   grid-column: 1 / -1;
-  padding: 48px 16px;
+  padding: 56px 16px;
   text-align: center;
-  color: #aaa;
-  font: 400 15px/22px Roboto, Arial, sans-serif;
+  color: #999;
+  font: 400 14px/20px Roboto, Arial, sans-serif;
 }
 
-/* ===== Subs Shorts bar (above Shorts subscriptions grid) ===== */
+/* ===== Subs Shorts bar ===== */
 #ytx-subs-shorts-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  height: 48px;
+  box-sizing: border-box;
+  padding: 0 12px;
   background: var(--yt-spec-base-background, #0f0f0f);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   color: #f1f1f1;
-  font: 500 14px/20px Roboto, Arial, sans-serif;
+  font: 500 15px/20px Roboto, Arial, sans-serif;
 }
 #ytx-subs-shorts-bar label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font: 500 13px/18px Roboto, Arial, sans-serif;
+  color: #e0e0e0;
 }
 
-/* ===== Floating "Без просмотренных" pill inside Shorts player ===== */
+/* ===== Floating "Без просмотренных" + settings pill inside Shorts player ===== */
 #ytx-shorts-float {
   position: fixed;
   top: 56px;
@@ -387,14 +422,19 @@ html.ytx-skipping #player-shorts-container video {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   border-radius: 20px;
-  background: rgba(15, 15, 15, 0.72);
+  background: rgba(15, 15, 15, 0.74);
   backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f1f1f1;
   font: 500 12px/16px Roboto, Arial, sans-serif;
   user-select: none;
+}
+#ytx-shorts-float label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 #ytx-shorts-float .ytx-switch {
   width: 30px;
@@ -414,15 +454,37 @@ html.ytx-skipping #player-shorts-container video {
   color: #6df0a0;
   font-size: 11px;
 }
+#ytx-shorts-float .ytx-float-cfg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f1f1f1;
+}
+#ytx-shorts-float .ytx-float-cfg svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
 
-/* ===== Channel preference selector ===== */
+/* ===== Channel preference selector (never squishes row titles on /feed/channels) ===== */
+.ytx-chpref-wrap {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 12px 10px;
+}
 .ytx-chpref {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   height: 34px;
   padding: 2px;
-  margin: 8px 12px 4px;
   box-sizing: border-box;
   border-radius: 17px;
   background: rgba(255, 255, 255, 0.1);
@@ -437,7 +499,7 @@ html.ytx-skipping #player-shorts-container video {
 }
 .ytx-chpref button {
   height: 30px;
-  padding: 0 10px;
+  padding: 0 11px;
   border: 0;
   border-radius: 15px;
   background: transparent;
@@ -449,21 +511,21 @@ html.ytx-skipping #player-shorts-container video {
   color: #0f0f0f;
 }
 
-/* ===== Top-bar Settings button ===== */
+/* ===== Top-bar Settings button (sits cleanly to the left of Search icon on right) ===== */
 #ytx-settings-btn {
-  display: inline-flex;
+  display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-right: 4px;
+  width: 40px;
+  height: 40px;
+  margin: 0 2px 0 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   color: #f1f1f1;
   padding: 0;
   flex: none;
-  z-index: 20;
+  -webkit-tap-highlight-color: transparent;
 }
 #ytx-settings-btn:active {
   background: rgba(255, 255, 255, 0.14);
@@ -474,7 +536,7 @@ html.ytx-skipping #player-shorts-container video {
   fill: currentColor;
 }
 
-/* ===== Settings Bottom Sheet Modal ===== */
+/* ===== Settings Bottom Sheet Modal (proper border-box, centered close, balanced 2x2 buttons) ===== */
 #ytx-settings-modal {
   position: fixed;
   inset: 0;
@@ -491,32 +553,38 @@ html.ytx-skipping #player-shorts-container video {
   width: 100%;
   max-width: 520px;
   max-height: 82vh;
+  box-sizing: border-box;
   overflow-y: auto;
-  padding: 16px 16px 24px;
-  border-radius: 18px 18px 0 0;
-  background: #1c1c1c;
+  padding: 16px 16px max(24px, env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  background: #212121;
   color: #f1f1f1;
   font-family: Roboto, Arial, sans-serif;
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.55);
 }
 .ytx-sheet-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .ytx-sheet-head h3 {
   margin: 0;
   font: 500 17px/22px Roboto, Arial, sans-serif;
 }
 .ytx-sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.1);
   color: #f1f1f1;
-  font-size: 18px;
+  font-size: 20px;
+  line-height: 1;
 }
 .ytx-sheet-row {
   display: flex;
@@ -533,30 +601,34 @@ html.ytx-skipping #player-shorts-container video {
   display: block;
   color: #aaa;
   font-size: 12px;
+  margin-top: 2px;
 }
 .ytx-sheet-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 14px;
 }
 .ytx-sheet-btn {
-  flex: 1 1 130px;
   height: 38px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.12);
   color: #f1f1f1;
   font: 500 13px/18px Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ytx-sheet-btn:active {
   background: rgba(255, 255, 255, 0.24);
 }
 .ytx-sheet-stats {
-  margin-top: 10px;
-  color: #999;
+  margin-top: 12px;
+  color: #9e9e9e;
   font-size: 12px;
+  line-height: 17px;
 }
 
 /* ===== Toast / Snackbar (above mobile bottom bar) ===== */
@@ -564,7 +636,7 @@ html.ytx-skipping #player-shorts-container video {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 62px;
+  bottom: 60px;
   transform: translateY(16px);
   z-index: 10010;
   max-width: 480px;
@@ -572,7 +644,7 @@ html.ytx-skipping #player-shorts-container video {
   padding: 12px 14px;
   border-radius: 10px;
   background: #f1f1f1;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   color: #0f0f0f;
   font: 400 14px/20px Roboto, Arial, sans-serif;
   opacity: 0;
